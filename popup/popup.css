@@ -7,6 +7,7 @@
   --accent: #2563eb;
   --accent-fg: #ffffff;
   --danger: #cf222e;
+  --warn: #9a6700;
   --surface: #f6f8fa;
 }
 
@@ -19,6 +20,7 @@
     --accent: #4f9bff;
     --accent-fg: #0b1220;
     --danger: #ff7b72;
+    --warn: #d29922;
     --surface: #22272e;
   }
 }
@@ -76,6 +78,11 @@ h1 {
 
 .status[data-state="error"] {
   color: var(--danger);
+}
+
+.status[data-state="warning"],
+.status[data-state="stale"] {
+  color: var(--warn);
 }
 
 .rows {
@@ -140,10 +147,32 @@ h1 {
   color: var(--accent);
 }
 
+.copy.copy-error {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
 .error {
   margin: 8px 2px 0;
   color: var(--danger);
   font-size: 11.5px;
+}
+
+.error[data-kind="stale"],
+.error[data-kind="warning"] {
+  color: var(--warn);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .foot {

@@ -27,7 +27,7 @@
         </div>
       </section>
 
-      <p id="error" class="error" hidden></p>
+      <p id="error" class="error" role="status" aria-live="polite" hidden></p>
 
       <footer class="foot">
         <button id="refresh" class="refresh" type="button">Refresh</button>
@@ -35,6 +35,8 @@
       </footer>
     </main>
 
-    <script src="popup.js"></script>
+    <span id="live" class="sr-only" role="status" aria-live="polite"></span>
+
+    <script type="module" src="popup.js"></script>
   </body>
 </html>

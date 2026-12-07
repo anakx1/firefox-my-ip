@@ -1,17 +1,48 @@
 // Packages the extension into a .xpi (zip) with zero dependencies.
 // Usage: node tools/build-xpi.mjs
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateRawSync } from "node:zlib";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const manifest = JSON.parse(readFileSync(join(root, "manifest.json"), "utf8"));
+const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+
+if (pkg.version !== manifest.version) {
+  throw new Error(
+    `Version mismatch: package.json is ${pkg.version} but manifest.json is ${manifest.version}`
+  );
+}
+
+// Only ship what Firefox needs at runtime. Directories are walked recursively,
+// so new modules under these trees are packaged automatically.
+const ENTRIES = ["manifest.json", "background", "modules", "popup", "icons"];
+
+function requireFile(path, label) {
+  if (typeof path !== "string" || !existsSync(join(root, path))) {
+    throw new Error(`Missing ${label} referenced by manifest.json: ${path}`);
+  }
+}
+
+for (const script of manifest.background?.scripts ?? []) {
+  requireFile(script, "background script");
+}
+if (manifest.background?.page) requireFile(manifest.background.page, "background page");
+requireFile(manifest.action?.default_popup, "popup page");
+for (const icon of Object.values(manifest.action?.default_icon ?? {})) {
+  requireFile(icon, "toolbar icon");
+}
+for (const icon of Object.values(manifest.icons ?? {})) requireFile(icon, "icon");
+
+for (const entry of ENTRIES) {
+  if (!existsSync(join(root, entry))) {
+    throw new Error(`Packaging entry does not exist: ${entry}`);
+  }
+}
+
 const outDir = join(root, "dist");
 const outFile = join(outDir, `my-ip-${manifest.version}.xpi`);
-
-// Only ship what Firefox needs at runtime.
-const ENTRIES = ["manifest.json", "background.js", "popup", "icons"];
 
 const CRC_TABLE = new Uint32Array(256);
 for (let n = 0; n < 256; n += 1) {

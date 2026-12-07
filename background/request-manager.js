@@ -1,0 +1,104 @@
+"use strict";
+
+import { toErrorInfo } from "../modules/utils/errors.js";
+import { buildCacheEntry, isFresh, toPublicResult } from "../modules/storage/cache.js";
+
+let requestCounter = 0;
+
+function defaultRequestId() {
+  requestCounter += 1;
+  return `req-${Date.now().toString(36)}-${requestCounter}`;
+}
+
+/**
+ * Serializes lookups behind a single in-flight promise.
+ *
+ * - The in-flight slot is claimed synchronously, before any `await`, so two
+ *   simultaneous popups cannot both start a lookup.
+ * - `force` always bypasses a fresh cache, but joins an already running
+ *   lookup instead of firing a duplicate pair of requests.
+ * - A generation guard prevents a superseded attempt from overwriting cache.
+ */
+export function createRequestManager({
+  storage,
+  lookup,
+  now = Date.now,
+  generateId = defaultRequestId
+} = {}) {
+  if (!storage || typeof storage.readCache !== "function" || typeof storage.writeCache !== "function") {
+    throw new TypeError("createRequestManager requires storage with readCache/writeCache");
+  }
+  if (typeof lookup !== "function") {
+    throw new TypeError("createRequestManager requires a lookup function");
+  }
+
+  let inFlight = null;
+  let generation = 0;
+
+  function getResult({ force = false } = {}) {
+    if (inFlight) return inFlight.promise;
+
+    const id = generateId();
+    const requestGeneration = ++generation;
+    const promise = execute({ force: force === true, id, generation: requestGeneration }).finally(() => {
+      if (inFlight && inFlight.id === id) inFlight = null;
+    });
+
+    inFlight = { id, promise };
+    return promise;
+  }
+
+  async function execute({ force, id, generation: requestGeneration }) {
+    const startedAt = now();
+    const previous = await storage.readCache();
+
+    if (!force && previous && isFresh(previous, now())) {
+      return {
+        result: toPublicResult(previous),
+        meta: {
+          cached: true,
+          cacheWriteFailed: false,
+          requestId: id,
+          durationMs: Math.max(0, now() - startedAt)
+        }
+      };
+    }
+
+    let attempt;
+    try {
+      attempt = await lookup({ now });
+    } catch (error) {
+      // A programming-level failure still yields an explicit error result so
+      // the popup can show stale values instead of a broken connection.
+      const completedAt = Math.max(now(), startedAt);
+      const info = toErrorInfo(error);
+      attempt = {
+        ipv4: null,
+        ipv6: null,
+        status: "error",
+        errors: { ipv4: info, ipv6: info },
+        startedAt,
+        completedAt
+      };
+    }
+
+    const entry = buildCacheEntry(attempt, { previous, now: now() });
+
+    let cacheWriteFailed = false;
+    if (requestGeneration === generation) {
+      cacheWriteFailed = !(await storage.writeCache(entry));
+    }
+
+    return {
+      result: toPublicResult(entry),
+      meta: {
+        cached: false,
+        cacheWriteFailed,
+        requestId: id,
+        durationMs: Math.max(0, now() - startedAt)
+      }
+    };
+  }
+
+  return { getResult };
+}
