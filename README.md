@@ -1,9 +1,13 @@
 # My IP — Firefox extension
 
 A small Manifest V3 extension that shows your public IP address and a network
-identity dashboard in the toolbar popup. Address detection remains independent
-for IPv4 and IPv6, and the dashboard adds provider-sourced location, timezone,
-ISP, organization and ASN details with explicit unavailable and stale states.
+identity dashboard in the toolbar popup, plus dedicated diagnostics and privacy
+dashboard pages. Diagnostics cover connectivity, HTTP latency and optional speed
+tests. The privacy dashboard covers WebRTC candidate exposure, a limited DNS
+resolver observation, IPv4/IPv6 exposure comparison, VPN/proxy indicators and
+optional IP reputation. Address detection remains independent for IPv4 and IPv6,
+and the dashboard adds provider-sourced location, timezone, ISP, organization and
+ASN details with explicit unavailable and stale states.
 
 ![globe icon](icons/ip-128.png)
 
@@ -24,6 +28,15 @@ ISP, organization and ASN details with explicit unavailable and stale states.
 - **Copy** works for IPv4, IPv6, ISP, ASN and the complete plain-text report.
   A denied clipboard permission falls back to a hidden textarea and, if that
   also fails, reports the failure.
+- **Diagnostics** opens a dedicated page with internet, IPv4 and IPv6 checks,
+  endpoint availability, five-sample HTTP latency, and optional download/upload
+  speed tests. Every measurement uses actual bytes and elapsed time; failures
+  and cancellations are shown explicitly.
+- **Privacy** opens a dedicated dashboard with WebRTC candidate analysis, a
+  limited DNS resolver observation, IPv4/IPv6 exposure comparison, VPN/proxy
+  indicators, an explicit saved-IP baseline, and optional IP reputation. Each
+  check reports Passed, Warning, Failed, Not tested, or Inconclusive. No
+  aggregate security score is calculated.
 - **Refresh** bypasses the address and intelligence result caches. Provider
   rate-limit cooldowns are still respected.
 - Address results are cached for **60 seconds** and failures retry after
@@ -38,8 +51,9 @@ ISP, organization and ASN details with explicit unavailable and stale states.
 - Light and dark themes follow the OS setting. The 380 px popup scrolls when
   the dashboard is taller than the window.
 
-No accounts, no tracking, no analytics, no remote assets. The only network
-requests are the address lookups and the selected intelligence provider.
+No accounts, no tracking, no analytics, no remote assets. Network requests are
+limited to address lookups, the selected intelligence provider, and user-initiated
+diagnostics or privacy checks.
 
 ## Privacy
 
@@ -55,6 +69,19 @@ requests are the address lookups and the selected intelligence provider.
 - IPv4 and IPv6 can resolve to different locations or providers. The dashboard
   labels the single address used for the intelligence profile; it does not
   combine two profiles.
+- Diagnostics contact ipify and Cloudflare directly. Optional speed tests
+  download **5,000,000 bytes** and upload **1,000,000 bytes of generated test
+  data**. They are off by default, are never run automatically, and never read
+  or upload personal files.
+- Diagnostics results stay in memory until exported; no diagnostics history is
+  stored locally.
+- Privacy checks contact the listed services only when selected and run:
+  Cloudflare/Google STUN, bash.ws, IPQuery, and optionally ipapi.is. The privacy
+  page stores only the explicit IP baseline in `storage.local`. Results and the
+  optional API key stay in memory; the key is never saved or exported.
+- The DNS test observes resolvers reached by this browser through bash.ws. It is
+  not a complete system-wide DNS leak test, and browser DoH, cached answers,
+  split DNS, VPN configuration and other applications are outside its scope.
 
 ## Architecture
 
@@ -86,6 +113,29 @@ modules/
   utils/
     errors.js                 coded AppError + safe serialization
     network.js                JSON fetch, timeout, size guard, Retry-After
+  diagnostics/
+    endpoints.js              fixed no-key endpoints, timeouts and payload sizes
+    probe.js                  timeout/cancel-aware HTTP probe and classification
+    connectivity.js           independent internet/IPv4/IPv6/endpoint checks
+    latency.js                five-sample HTTP latency statistics
+    speed.js                  streamed download and generated upload tests
+    runner.js                 orchestration, overall status and data usage
+    report.js                 exportable plain-text diagnostics report
+    format.js                 diagnostic labels and measurement formatting
+  privacy/
+    constants.js              endpoints, timeouts, baseline key and status labels
+    http.js                   abort-aware text/JSON requests for privacy providers
+    ip-scope.js               public/private/special IPv4 and IPv6 classification
+    candidates.js             ICE candidate parsing, deduplication and display
+    webrtc.js                 RTCPeerConnection gathering, timeout and cleanup
+    dns-leak.js               bash.ws resolver observation and cautious analysis
+    baseline.js               explicit saved-IP baseline storage
+    reputation.js             IPQuery and optional keyed ipapi.is normalization
+    indicators.js             VPN/proxy, baseline and reputation status logic
+    exposure.js               public candidate vs primary IP comparison
+    runner.js                 privacy orchestration without an aggregate score
+    report.js                 exportable plain-text privacy report
+    format.js                 privacy labels, candidate and provider formatting
 popup/
   popup.html                  dashboard markup
   popup.css                   380 px scrollable light/dark styles
@@ -93,6 +143,14 @@ popup/
   format.js                   pure formatting, labels, notices, validation
   report.js                   complete plain-text report builder
   clipboard.js                verified copy with legacy fallback
+diagnostics/
+  diagnostics.html            dedicated diagnostics page
+  diagnostics.css             responsive light/dark page styles
+  diagnostics.js              controls, progress, rendering and export
+privacy/
+  privacy.html                dedicated privacy dashboard page
+  privacy.css                 responsive light/dark dashboard styles
+  privacy.js                  controls, optional permission, rendering and export
 tools/
   gen-icons.mjs               dependency-free PNG icon generator
   build-xpi.mjs               dependency-free XPI packager with validation
@@ -103,6 +161,73 @@ Logic is separated from browser globals: storage, network, clock and IDs are
 injected, so the whole pipeline runs under Node without a browser. Intelligence
 providers are ordinary objects with an `id`, `name`, `homepage` and `lookup`
 function; adding a provider only requires appending it to the registry.
+
+### Diagnostics
+
+The popup footer links to a dedicated extension page. Diagnostics do not use the
+background message protocol and do not read or write the Phase 2 caches.
+
+- **Connectivity:** four independent probes:
+  - `https://speed.cloudflare.com/__down?bytes=0` (dual-stack)
+  - `https://api64.ipify.org?format=json` (dual-stack)
+  - `https://api.ipify.org?format=json` (IPv4-only hostname)
+  - `https://api6.ipify.org?format=json` (IPv6-only hostname)
+- **Offline classification:** the internet is reported offline only when no
+  endpoint responds. HTTP errors still prove the network reached an endpoint;
+  they are reported as endpoint failures, not a disconnection.
+- **HTTP latency:** five samples against
+  `https://speed.cloudflare.com/__down?bytes=1`, with minimum, maximum, average,
+  median, successful and failed counts. This is HTTP round-trip time, not ICMP.
+- **Download (optional):** streams 5,000,000 bytes from
+  `https://speed.cloudflare.com/__down?bytes=5000000`, counts actual received
+  bytes, reports progress and supports cancellation.
+- **Upload (optional):** sends 1,000,000 bytes of generated data to
+  `https://speed.cloudflare.com/__up` using XMLHttpRequest upload progress.
+  The endpoint was verified to support POST and CORS. No personal file is read.
+- **Overall status:** `ok`, `degraded`, `offline`, `cancelled` or `error`.
+  Speed tests left unchecked are shown as **Not run (optional)**.
+- **Export:** a plain-text report with timestamps, endpoint results, latency
+  statistics, speed measurements, data usage and errors. No report is stored
+  unless the user exports it.
+
+### Privacy dashboard
+
+The popup footer also links to the privacy dashboard. It does not use the
+background message protocol for its checks; it reads the current address result
+with the existing `ip:get` message and keeps its own results in memory.
+
+- **WebRTC exposure:** creates a short-lived `RTCPeerConnection` with public
+  Cloudflare and Google STUN servers, gathers ICE candidates without requesting
+  camera or microphone access, separates public, private and mDNS candidates,
+  and closes the connection in all paths. Unsupported APIs, timeouts and
+  partial candidates are explicit. A public address that differs from the
+  primary lookup is **Failed**; a matching public address is **Warning** because
+  it is still exposed.
+- **DNS resolver observation (limited):** requests a test ID from bash.ws,
+  resolves unique subdomains, then reads the resolver addresses reported by the
+  service. Provider attribution (organization, ASN and country when available)
+  is displayed. A leak conclusion is a **Warning**, not proof; missing or
+  uninterpretable data is **Inconclusive**. This test does not inspect other
+  applications, DoH, caches or split DNS, and a normal DoH lookup is never
+  presented as a complete DNS leak test.
+- **IPv4/IPv6 exposure:** compares public ICE candidates by family with the
+  primary address lookup. A missing family on either side is a mismatch, not a
+  silent pass.
+- **VPN/proxy indicators:** uses IPQuery risk fields (VPN, proxy, Tor,
+  hosting/datacenter) and optional keyed ipapi.is data, plus the explicit saved
+  baseline. Hosting/datacenter classification is **Warning**, not proof of VPN
+  use, and a changed baseline can be normal on dynamic networks.
+- **IP reputation:** optional and off by default. IPQuery is the no-key default;
+  ipapi.is requires a user-supplied API key. Provider values, attribution,
+  errors and false-positive limitations are shown. The key is sent only as a
+  `Bearer` Authorization header, is kept in page memory, and is never persisted,
+  exported or logged.
+- **Statuses:** `passed`, `warning`, `failed`, `not_tested`, `inconclusive`, and
+  `cancelled` for interrupted checks. Overall status is `ok`, `degraded`,
+  `offline`, `cancelled` or `error`. No security score is calculated.
+- **Saved baseline:** the user explicitly saves the current public IP to
+  `privacyBaseline` in `storage.local`. It is never updated automatically and is
+  cleared only by the user.
 
 ### Message protocol
 
@@ -196,7 +321,7 @@ Requires Node 20+ (tested on Node 24) and Firefox 112+ to load the extension.
 ```sh
 npm test        # node:test suite (unit + integration, no dependencies)
 npm run lint    # web-ext lint (npx web-ext)
-npm run build   # dist/my-ip-1.2.0.xpi
+npm run build   # dist/my-ip-1.4.0.xpi
 npm run icons   # regenerate icons (only if the generator changes)
 ```
 
@@ -214,8 +339,23 @@ The test suite covers:
 - storage failure paths, message envelopes, untrusted senders
 - popup formatting, notices, dashboard validation, report content
 - clipboard success/failure paths
+- diagnostics connectivity classification, endpoint HTTP errors and timeouts
+- latency statistics, partial failures, cancellation and missing statistics
+- download byte counting, Content-Length mismatch, progress and cancellation
+- upload generated payloads, progress, HTTP errors, timeouts and cancellation
+- runner status aggregation, offline short-circuit and data-usage totals
+- diagnostics report content, timestamps, limitations and no fabricated values
+- diagnostics page structure, controls, IDs and no inline scripts
+- WebRTC candidate parsing, public/private/mDNS separation, timeout, cleanup
+- DNS resolver observation, failed probes, permission denial and cancellation
+- IPv4/IPv6 exposure comparison, missing-family mismatches and unsupported APIs
+- IPQuery/ipapi.is normalization, keyed headers, missing-key and HTTP failures
+- privacy baseline validation, explicit saving and comparison
+- privacy runner offline, cancellation, incomplete and provider-failure paths
+- privacy status labels, no aggregate score, report content and no key leakage
+- privacy page structure, controls, disclosures and no inline scripts
 - manifest integrity (version sync, permissions, referenced files, no inline
-  scripts)
+  scripts) and diagnostics/privacy packaging
 
 ### Manual Firefox checks
 
@@ -240,6 +380,40 @@ These need a real browser and are not run in Termux:
     appear in the Network panel.
 11. If a provider is rate-limited, confirm the cooldown notice/retry time and
     that the fallback source is named.
+12. Open **Diagnostics** from the popup footer. Confirm it opens in a new tab
+    and that **Run Diagnostics** completes connectivity and HTTP latency.
+13. On an IPv4-only network, confirm IPv6 is **Unavailable**, the internet is
+    still reachable, and the overall status is **Degraded**, not offline.
+14. Disconnect the network and run diagnostics: confirm **Offline**, no latency
+    or speed values are invented, and the report includes endpoint errors.
+15. Enable the optional download and/or upload test. Confirm progress, actual
+    byte counts, Mbps values, data usage, and that **Cancel Test** stops the
+    active transfer.
+16. Export the report and confirm timestamps, endpoint results, latency
+    statistics, speed results or **Not run (optional)**, and error details.
+17. In Firefox's Network panel, confirm the diagnostics page makes only the
+    listed ipify/Cloudflare requests and does not request personal files.
+18. Open **Privacy** from the popup footer. Confirm it opens in a new tab and
+    **Run Privacy Check** asks for the optional bash.ws host permission.
+19. On a browser with working WebRTC, confirm public and private ICE candidates
+    are distinguished and a public address that differs from the primary lookup
+    is **Failed**. On a browser without `RTCPeerConnection`, confirm WebRTC is
+    **Not tested**, not a fabricated pass.
+20. Allow the optional DNS permission and confirm resolver organization/ASN
+    attribution and the limited-test disclosure. Deny it and confirm the DNS
+    card says **Not tested** with no request to bash.ws.
+21. Disconnect the network and run the privacy check: confirm **Offline**, no
+    candidate or resolver data is invented, and the other cards are explicit.
+22. Save a baseline, change networks if possible, and confirm the indicator card
+    reports a changed baseline without claiming that a VPN is active.
+23. Select ipapi.is without a key and confirm the reputation result is
+    **Inconclusive** and no keyless request is sent. Add a key, run again, and
+    confirm the request uses an Authorization header while the exported report
+    contains no key.
+24. Trigger a provider failure (for example, block IPQuery) and confirm the
+    other checks remain visible and the affected result is **Inconclusive**.
+25. Export the privacy report and confirm statuses, provider attribution,
+    timestamps, limitations and **No security score is calculated**.
 
 ## Install and distribution
 
@@ -257,12 +431,20 @@ auto-reloading during development.
 | Permission | Why |
 | --- | --- |
 | `storage` | cache addresses and intelligence locally |
-| `https://api.ipify.org/*` | IPv4 lookup |
-| `https://api64.ipify.org/*` | IPv6 lookup |
+| `https://api.ipify.org/*` | IPv4 lookup and IPv4 connectivity probe |
+| `https://api64.ipify.org/*` | IPv6 lookup and dual-stack connectivity probe |
+| `https://api6.ipify.org/*` | IPv6-only connectivity probe |
 | `https://ipwho.is/*` | primary intelligence lookup |
-| `https://api.ipquery.io/*` | fallback intelligence lookup |
+| `https://api.ipquery.io/*` | fallback intelligence and privacy risk lookup |
+| `https://api.ipapi.is/*` | optional keyed privacy reputation lookup |
+| `https://speed.cloudflare.com/*` | endpoint availability, HTTP latency, optional download/upload tests |
+| `https://bash.ws/*`, `https://*.bash.ws/*` | optional, user-granted DNS resolver observation |
 
-No clipboard permission is required: the popup copies in response to a click.
+No clipboard or `tabs` permission is required: the popup copies in response to
+a click and opens diagnostics/privacy with `tabs.create` for URLs inside the
+extension. The bash.ws host permission is optional and requested from the user
+when the DNS check runs. WebRTC STUN traffic uses the browser's built-in STUN
+client and needs no host permission.
 
 ## Limits and notes
 
@@ -276,6 +458,24 @@ No clipboard permission is required: the popup copies in response to a click.
 - Firefox MV3 uses a background **event page**, not a service worker. Module
   background scripts require Firefox 112, hence `strict_min_version: "112.0"`.
 - The `data_collection_permissions` key declares `"none"` for AMO. The extension
-  transmits only the public IP needed for the requested lookup; it stores data
-  locally and collects no browsing history.
+  transmits only the public IP needed for the requested lookup and
+  user-initiated diagnostics or privacy checks; it stores data locally and
+  collects no browsing history.
+- HTTP latency is not an ICMP ping. The browser does not expose ICMP, and the
+  four connectivity hostnames are used to test address families indirectly.
+- Speed results are approximate and include TCP/TLS, server and protocol
+  overhead. They are not a guaranteed line rate, and endpoint availability can
+  change the result.
+- Optional speed tests consume about 6,000,000 bytes per run when both are
+  selected. They are off by default and can be cancelled.
+- WebRTC exposure depends on browser policy, mDNS protection, STUN reachability
+  and network firewalls. A missing public candidate does not prove that WebRTC
+  is safe; it only means none was observed by this test.
+- The DNS observation is limited to the browser path through bash.ws and is not
+  a complete system-wide DNS leak test. Bash.ws is a third-party service.
+- VPN/proxy and reputation coverage is incomplete and can produce false
+  positives or false negatives, especially for residential proxies,
+  self-hosted VPNs, shared addresses and carrier-grade NAT.
+- The saved baseline compares public addresses only. A changed address can be
+  normal on mobile or dynamic networks and is not proof of VPN use.
 - No runtime dependencies and no build dependencies.

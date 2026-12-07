@@ -27,8 +27,15 @@ test("manifest requests no unnecessary permissions", () => {
   assert.deepEqual(manifest.host_permissions, [
     "https://api.ipify.org/*",
     "https://api64.ipify.org/*",
+    "https://api6.ipify.org/*",
     "https://ipwho.is/*",
-    "https://api.ipquery.io/*"
+    "https://api.ipquery.io/*",
+    "https://speed.cloudflare.com/*",
+    "https://api.ipapi.is/*"
+  ]);
+  assert.deepEqual(manifest.optional_permissions, [
+    "https://bash.ws/*",
+    "https://*.bash.ws/*"
   ]);
 });
 

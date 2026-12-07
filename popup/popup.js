@@ -49,6 +49,8 @@ const els = {
   addressCache: document.getElementById("address-cache"),
   refresh: document.getElementById("refresh"),
   copyReport: document.getElementById("copy-report"),
+  diagnostics: document.getElementById("diagnostics"),
+  privacy: document.getElementById("privacy"),
   updated: document.getElementById("updated"),
   live: document.getElementById("live")
 };
@@ -353,6 +355,26 @@ els.copyAsn.addEventListener("click", () => {
 els.copyReport.addEventListener("click", () => {
   if (!currentResult) return;
   handleCopy(els.copyReport, buildReport(currentResult), "report", "Report copied");
+});
+
+function openExtensionPage(event, path) {
+  if (!api?.tabs?.create || !api?.runtime?.getURL) return;
+  event.preventDefault();
+  const url = api.runtime.getURL(path);
+  try {
+    Promise.resolve(api.tabs.create({ url })).catch(() => {
+      globalThis.open(url, "_blank", "noopener");
+    });
+  } catch {
+    globalThis.open(url, "_blank", "noopener");
+  }
+}
+
+els.diagnostics.addEventListener("click", (event) => {
+  openExtensionPage(event, "diagnostics/diagnostics.html");
+});
+els.privacy.addEventListener("click", (event) => {
+  openExtensionPage(event, "privacy/privacy.html");
 });
 
 function stopClock() {

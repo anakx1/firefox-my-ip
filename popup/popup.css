@@ -305,6 +305,17 @@ h1 {
   cursor: progress;
 }
 
+.diagnostics {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.diagnostics:hover {
+  text-decoration: underline;
+}
+
 .updated {
   margin-left: auto;
   color: var(--muted);

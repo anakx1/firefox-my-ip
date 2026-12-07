@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy Dashboard — My IP</title>
+    <link rel="stylesheet" href="privacy.css" />
+  </head>
+  <body>
+    <main class="page">
+      <header class="page-head">
+        <div>
+          <p class="eyebrow">My IP</p>
+          <h1>Privacy Dashboard</h1>
+          <p class="subtitle">
+            WebRTC, DNS resolver, IP exposure, VPN/proxy, and optional reputation checks
+          </p>
+        </div>
+        <span id="status" class="status" data-state="idle" role="status" aria-live="polite">Idle</span>
+      </header>
+
+      <section class="panel controls" aria-labelledby="controls-title">
+        <h2 id="controls-title" class="sr-only">Privacy check controls</h2>
+        <div class="actions">
+          <button id="run" class="primary" type="button">Run Privacy Check</button>
+          <button id="cancel" type="button" disabled>Cancel Check</button>
+          <button id="export" type="button" disabled>Export Report</button>
+        </div>
+
+        <fieldset class="options">
+          <legend>Checks</legend>
+          <label class="check">
+            <input id="include-webrtc" type="checkbox" checked />
+            WebRTC candidate exposure
+          </label>
+          <label class="check">
+            <input id="include-dns" type="checkbox" checked />
+            DNS resolver observation (bash.ws)
+          </label>
+          <label class="check">
+            <input id="include-indicators" type="checkbox" checked />
+            VPN/proxy and hosting indicators
+          </label>
+          <label class="check">
+            <input id="include-reputation" type="checkbox" />
+            Optional IP reputation lookup
+          </label>
+        </fieldset>
+
+        <fieldset class="options">
+          <legend>Provider data (indicators and reputation)</legend>
+          <label class="check">
+            <input id="provider-ipquery" type="checkbox" checked />
+            IPQuery (no key; risk and ownership data)
+          </label>
+          <label class="check">
+            <input id="provider-ipapi" type="checkbox" />
+            ipapi.is (requires a user-supplied API key)
+          </label>
+          <label class="key-label" for="ipapi-key">ipapi.is API key</label>
+          <input
+            id="ipapi-key"
+            class="key-input"
+            type="password"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Kept in memory only"
+            disabled
+          />
+          <p class="warning">
+            The key is sent only to api.ipapi.is as an Authorization header. It is never saved,
+            exported, logged, or included in a report. Provider lookups are optional. IPQuery
+            data is also used by the VPN/proxy indicators when reputation is off.
+          </p>
+        </fieldset>
+
+        <fieldset class="options">
+          <legend>Saved IP baseline</legend>
+          <div class="actions compact">
+            <button id="save-baseline" type="button">Save current IP as baseline</button>
+            <button id="clear-baseline" type="button">Clear baseline</button>
+          </div>
+          <p id="baseline-status" class="baseline-status">Not saved</p>
+          <p class="note">
+            The baseline is an explicit snapshot in local extension storage. It is not updated
+            automatically and is used only to point out later address changes.
+          </p>
+        </fieldset>
+      </section>
+
+      <section class="summary-grid" aria-label="Privacy check summary">
+        <article class="summary-card">
+          <div class="summary-head">
+            <h2>WebRTC Exposure</h2>
+            <span id="webrtc-status" class="badge" data-state="not-tested">Not tested</span>
+          </div>
+          <p id="webrtc-summary" class="summary-text">Not run</p>
+        </article>
+
+        <article class="summary-card">
+          <div class="summary-head">
+            <h2>DNS Leak (Limited)</h2>
+            <span id="dns-status" class="badge" data-state="not-tested">Not tested</span>
+          </div>
+          <p id="dns-summary" class="summary-text">Not run</p>
+        </article>
+
+        <article class="summary-card">
+          <div class="summary-head">
+            <h2>IPv4 Exposure</h2>
+            <span id="ipv4-status" class="badge" data-state="not-tested">Not tested</span>
+          </div>
+          <p id="ipv4-summary" class="summary-text">Not run</p>
+        </article>
+
+        <article class="summary-card">
+          <div class="summary-head">
+            <h2>IPv6 Exposure</h2>
+            <span id="ipv6-status" class="badge" data-state="not-tested">Not tested</span>
+          </div>
+          <p id="ipv6-summary" class="summary-text">Not run</p>
+        </article>
+
+        <article class="summary-card">
+          <div class="summary-head">
+            <h2>VPN / Proxy Indicators</h2>
+            <span id="indicators-status" class="badge" data-state="not-tested">Not tested</span>
+          </div>
+          <p id="indicators-summary" class="summary-text">Not run</p>
+        </article>
+
+        <article class="summary-card">
+          <div class="summary-head">
+            <h2>IP Reputation</h2>
+            <span id="reputation-status" class="badge" data-state="not-tested">Not tested</span>
+          </div>
+          <p id="reputation-summary" class="summary-text">Not run</p>
+        </article>
+      </section>
+
+      <p id="overall-detail" class="overall-detail">
+        No security score is calculated. Each result summarizes only observed evidence.
+      </p>
+
+      <section class="panel" aria-labelledby="webrtc-title">
+        <div class="section-head">
+          <h2 id="webrtc-title">WebRTC Details</h2>
+          <span class="hint">No camera or microphone access</span>
+        </div>
+        <dl class="rows">
+          <div class="row">
+            <dt>Test status</dt>
+            <dd id="webrtc-detail">Not run</dd>
+          </div>
+          <div class="row">
+            <dt>Candidate types</dt>
+            <dd id="webrtc-types">Not run</dd>
+          </div>
+        </dl>
+        <h3 class="list-title">Candidates</h3>
+        <ul id="webrtc-candidates" class="list">
+          <li class="empty">Not run</li>
+        </ul>
+        <p class="note">
+          Public server-reflexive or relay addresses are the privacy-relevant cases. Private host
+          candidates are described without repeating their exact local addresses in this page.
+          mDNS host candidates are listed as mDNS. Results depend on browser policy, STUN reachability
+          and network firewalls.
+        </p>
+      </section>
+
+      <section class="panel" aria-labelledby="dns-title">
+        <div class="section-head">
+          <h2 id="dns-title">DNS Resolver Observation</h2>
+          <span class="hint">Limited, browser-path test</span>
+        </div>
+        <dl class="rows">
+          <div class="row">
+            <dt>Service conclusion</dt>
+            <dd id="dns-conclusion">Not run</dd>
+          </div>
+          <div class="row">
+            <dt>Source IP reported</dt>
+            <dd id="dns-source">Not run</dd>
+          </div>
+          <div class="row">
+            <dt>Test detail</dt>
+            <dd id="dns-detail">Not run</dd>
+          </div>
+        </dl>
+        <h3 class="list-title">Observed resolvers</h3>
+        <ul id="dns-resolvers" class="list">
+          <li class="empty">Not run</li>
+        </ul>
+        <p class="note">
+          This test asks bash.ws to observe which DNS resolvers are reached when this browser
+          resolves unique subdomains. It is not a complete system-wide DNS leak test: browser DoH,
+          cached answers, split DNS, VPN configuration, and other applications are outside its
+          scope. A normal DoH lookup is not presented as proof of DNS safety.
+        </p>
+      </section>
+
+      <section class="panel" aria-labelledby="exposure-title">
+        <div class="section-head">
+          <h2 id="exposure-title">IP Exposure Comparison</h2>
+          <span class="hint">Primary lookup versus public WebRTC candidates</span>
+        </div>
+        <dl class="rows">
+          <div class="row">
+            <dt>Primary IPv4</dt>
+            <dd id="primary-ipv4">Not run</dd>
+          </div>
+          <div class="row">
+            <dt>Primary IPv6</dt>
+            <dd id="primary-ipv6">Not run</dd>
+          </div>
+        </dl>
+        <h3 class="list-title">Public WebRTC addresses</h3>
+        <ul id="webrtc-public" class="list">
+          <li class="empty">Not run</li>
+        </ul>
+        <p class="note">
+          A public WebRTC address that differs from the primary lookup is marked failed. A matching
+          address is marked warning because it is still exposed. A missing family on one side is
+          treated as a mismatch, not silently ignored.
+        </p>
+      </section>
+
+      <section class="panel" aria-labelledby="indicators-title">
+        <div class="section-head">
+          <h2 id="indicators-title">VPN / Proxy Indicators</h2>
+          <span class="hint">Evidence, not proof</span>
+        </div>
+        <dl class="rows">
+          <div class="row">
+            <dt>Provider data</dt>
+            <dd id="indicators-detail">Not run</dd>
+          </div>
+          <div class="row">
+            <dt>Baseline comparison</dt>
+            <dd id="baseline-detail">Not run</dd>
+          </div>
+        </dl>
+        <h3 class="list-title">Signals</h3>
+        <ul id="indicators-signals" class="list">
+          <li class="empty">Not run</li>
+        </ul>
+        <p class="note">
+          IPQuery and ipapi.is classification can be incomplete. Residential proxies, self-hosted
+          VPNs, new exit nodes and shared addresses may be missed. Datacenter or hosting
+          classification is not proof of VPN use, and a changed baseline can be normal on mobile or
+          dynamic networks.
+        </p>
+      </section>
+
+      <section class="panel" aria-labelledby="reputation-title">
+        <div class="section-head">
+          <h2 id="reputation-title">IP Reputation</h2>
+          <span class="hint">Optional provider data</span>
+        </div>
+        <dl class="rows">
+          <div class="row">
+            <dt>Provider detail</dt>
+            <dd id="reputation-detail">Not run</dd>
+          </div>
+        </dl>
+        <h3 class="list-title">Provider results</h3>
+        <ul id="reputation-providers" class="list">
+          <li class="empty">Not run</li>
+        </ul>
+        <p class="note">
+          Reputation data can be incomplete or produce false positives, especially for shared,
+          carrier-grade NAT or VPN exit addresses. Provider names and reported values are shown as
+          received; no aggregate security score is invented.
+        </p>
+      </section>
+
+      <section class="panel" aria-labelledby="errors-title">
+        <h2 id="errors-title">Errors and Incomplete Data</h2>
+        <ul id="errors" class="list errors">
+          <li class="empty">None.</li>
+        </ul>
+      </section>
+
+      <p class="privacy">
+        The privacy page contacts ipify, Cloudflare, bash.ws, IPQuery and optionally ipapi.is
+        directly. STUN requests contact Cloudflare and Google. The extension does not collect
+        browsing history, page contents, cookies, or identifiers, and uses no remote assets. Results
+        stay in memory until exported. The optional API key is never persisted.
+      </p>
+
+      <footer class="foot">
+        <span id="updated">Not run</span>
+      </footer>
+    </main>
+
+    <span id="live" class="sr-only" role="status" aria-live="polite"></span>
+
+    <script type="module" src="privacy.js"></script>
+  </body>
+</html>

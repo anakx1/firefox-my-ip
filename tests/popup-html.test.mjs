@@ -40,6 +40,16 @@ test("copy actions exist for IPv4, IPv6, ISP, ASN and the report", () => {
   }
 });
 
+test("the popup links to the dedicated diagnostics and privacy pages", () => {
+  assert.match(html, /id="diagnostics"/);
+  assert.match(html, /href="\.\.\/diagnostics\/diagnostics\.html"/);
+  assert.match(html, /id="privacy"/);
+  assert.match(html, /href="\.\.\/privacy\/privacy\.html"/);
+  assert.match(html, /class="diagnostics"/);
+  assert.match(html, /target="_blank"/);
+  assert.match(js, /api\.tabs\.create/);
+});
+
 test("the popup stays scrollable at the intended width", () => {
   assert.match(css, /width:\s*380px/);
   assert.match(css, /overflow-y:\s*auto/);
