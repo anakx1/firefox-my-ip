@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -7,6 +8,9 @@ import { createFakeArea } from "./helpers/fake-storage.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const RUNTIME_ID = "my-ip@test";
+const ipwhoisFixture = JSON.parse(
+  readFileSync(join(root, "tests/fixtures/ipwhois-ipv4.json"), "utf8")
+);
 
 async function loadBackground(area) {
   let listener = null;
@@ -30,13 +34,37 @@ async function loadBackground(area) {
   return listener;
 }
 
-test("background entry handles cache, force, messaging and stale results", async () => {
+function jsonResponse(body, { status = 200 } = {}) {
+  const text = typeof body === "string" ? body : JSON.stringify(body);
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    headers: { get: () => null },
+    async text() {
+      return text;
+    }
+  };
+}
+
+test("background entry handles addresses, intelligence, cache, force and stale results", async () => {
   const area = createFakeArea();
   const calls = [];
-  let mode = "dual";
+  let mode = "good";
 
   globalThis.fetch = async (url) => {
     calls.push(url);
+
+    if (url.includes("ipwho.is")) {
+      if (mode === "bad") return jsonResponse("upstream unavailable", { status: 503 });
+
+      const ip = decodeURIComponent(new URL(url).pathname.slice(1));
+      return jsonResponse({ ...ipwhoisFixture, ip });
+    }
+
+    if (url.includes("api.ipquery.io")) {
+      return jsonResponse("upstream unavailable", { status: 503 });
+    }
+
     const bad = mode === "bad";
     const ip = url.includes("api64")
       ? bad
@@ -46,13 +74,7 @@ test("background entry handles cache, force, messaging and stale results", async
         ? "999.999.999.999"
         : "203.0.113.7";
 
-    return {
-      ok: true,
-      status: 200,
-      async text() {
-        return JSON.stringify({ ip });
-      }
-    };
+    return jsonResponse({ ip });
   };
 
   const listener = await loadBackground(area);
@@ -67,18 +89,24 @@ test("background entry handles cache, force, messaging and stale results", async
   assert.equal(first.data.status, "ok");
   assert.equal(first.data.stale, false);
   assert.equal(first.meta.cached, false);
-  assert.equal(first.meta.protocolVersion, 1);
-  assert.equal(calls.length, 2);
+  assert.equal(first.meta.protocolVersion, 2);
+  assert.equal(first.data.intelligence.status, "ok");
+  assert.equal(first.data.intelligence.provider.id, "ipwhois");
+  assert.equal(first.data.intelligence.data.country, "Australia");
+  assert.equal(first.data.intelligence.cached, false);
+  assert.equal(calls.length, 3);
 
   const cached = await listener({ type: "ip:get" }, sender);
   assert.equal(cached.ok, true);
   assert.equal(cached.meta.cached, true);
-  assert.equal(calls.length, 2);
+  assert.equal(cached.data.intelligence.cached, true);
+  assert.equal(calls.length, 3);
 
   const forced = await listener({ type: "ip:get", payload: { force: true } }, sender);
   assert.equal(forced.ok, true);
   assert.equal(forced.meta.cached, false);
-  assert.equal(calls.length, 4);
+  assert.equal(forced.data.intelligence.cached, false);
+  assert.equal(calls.length, 6);
 
   const unknown = await listener({ type: "ip:get2" }, sender);
   assert.equal(unknown.ok, false);
@@ -95,5 +123,12 @@ test("background entry handles cache, force, messaging and stale results", async
   assert.equal(failed.data.status, "error");
   assert.equal(failed.data.errors.ipv4.code, "INVALID_IP");
   assert.equal(failed.data.errors.ipv6.code, "INVALID_IP");
-  assert.equal(calls.length, 6);
+  assert.equal(failed.data.intelligence.status, "error");
+  assert.equal(failed.data.intelligence.stale, true);
+  assert.equal(failed.data.intelligence.provider.id, "ipwhois");
+  assert.deepEqual(
+    failed.data.intelligence.errors.map((error) => error.code),
+    ["HTTP_ERROR", "HTTP_ERROR"]
+  );
+  assert.equal(calls.length, 10);
 });

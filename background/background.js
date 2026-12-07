@@ -2,7 +2,10 @@
 
 import { createMessageHandler } from "./message-handler.js";
 import { createRequestManager } from "./request-manager.js";
+import { createIntelligenceEngine } from "../modules/intelligence/engine.js";
+import { createDefaultProviders } from "../modules/intelligence/providers/index.js";
 import { lookupAddresses } from "../modules/ip/lookup.js";
+import { createIntelligenceStorage } from "../modules/storage/intelligence.js";
 import { createStorage } from "../modules/storage/storage.js";
 import { createNetwork } from "../modules/utils/network.js";
 
@@ -13,12 +16,22 @@ if (!api?.runtime?.onMessage?.addListener || !api?.storage?.local) {
 }
 
 const network = createNetwork();
+const onStorageError = (error) => console.warn("My IP: storage error", error);
 const storage = createStorage({
   area: api.storage.local,
-  onError: (error) => console.warn("My IP: storage error", error)
+  onError: onStorageError
+});
+const intelligenceStorage = createIntelligenceStorage({
+  area: api.storage.local,
+  onError: onStorageError
+});
+const intelligence = createIntelligenceEngine({
+  storage: intelligenceStorage,
+  providers: createDefaultProviders({ network })
 });
 const manager = createRequestManager({
   storage,
+  intelligence,
   lookup: ({ now } = {}) => lookupAddresses({ network, now })
 });
 

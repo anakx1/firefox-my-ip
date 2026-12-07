@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "My IP",
-  "version": "1.1.0",
-  "description": "Shows your public IP address (IPv4 and IPv6) with one-click copy.",
+  "version": "1.2.0",
+  "description": "Shows your public IP address and network intelligence, with one-click copy.",
   "browser_specific_settings": {
     "gecko": {
       "id": "my-ip@local.example",
@@ -15,7 +15,9 @@
   "permissions": ["storage"],
   "host_permissions": [
     "https://api.ipify.org/*",
-    "https://api64.ipify.org/*"
+    "https://api64.ipify.org/*",
+    "https://ipwho.is/*",
+    "https://api.ipquery.io/*"
   ],
   "background": {
     "type": "module",

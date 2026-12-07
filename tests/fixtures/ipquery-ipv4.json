@@ -1,0 +1,27 @@
+{
+  "ip": "1.1.1.1",
+  "isp": {
+    "asn": "AS13335",
+    "org": "Cloudflare, Inc.",
+    "isp": "Cloudflare, Inc."
+  },
+  "location": {
+    "country": "Australia",
+    "country_code": "AU",
+    "city": "Brisbane",
+    "state": "Queensland",
+    "zipcode": "",
+    "latitude": -27.474848400186662,
+    "longitude": 153.00996200912815,
+    "timezone": "Australia/Brisbane",
+    "localtime": "2026-12-07T19:37:24"
+  },
+  "risk": {
+    "is_mobile": false,
+    "is_vpn": false,
+    "is_tor": false,
+    "is_proxy": false,
+    "is_datacenter": true,
+    "risk_score": 0
+  }
+}

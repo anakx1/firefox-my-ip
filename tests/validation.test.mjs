@@ -2,8 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  canonicalizeIp,
   classifyIp,
   extractIp,
+  isSameIp,
   isValidIPv4,
   isValidIPv6
 } from "../modules/ip/validation.js";
@@ -92,6 +94,26 @@ test("classifyIp identifies families and invalid values", () => {
   assert.equal(classifyIp("2001:db8::1"), "ipv6");
   assert.equal(classifyIp("999.1.1.1"), null);
   assert.equal(classifyIp("not:an:ipv6"), null);
+});
+
+test("canonicalizeIp produces a stable comparison form", () => {
+  assert.equal(canonicalizeIp("203.0.113.7"), "203.0.113.7");
+  assert.equal(canonicalizeIp("2001:0DB8::1"), "2001:db8:0:0:0:0:0:1");
+  assert.equal(canonicalizeIp("2001:db8:0:0:0:0:0:1"), "2001:db8:0:0:0:0:0:1");
+  assert.equal(canonicalizeIp("::"), "0:0:0:0:0:0:0:0");
+  assert.equal(canonicalizeIp("::1"), "0:0:0:0:0:0:0:1");
+  assert.equal(canonicalizeIp("::ffff:192.0.2.128"), "0:0:0:0:0:ffff:c000:280");
+  assert.equal(canonicalizeIp("999.1.1.1"), null);
+  assert.equal(canonicalizeIp("nope"), null);
+});
+
+test("isSameIp compares equivalent IPv4 and IPv6 spellings", () => {
+  assert.equal(isSameIp("203.0.113.7", "203.0.113.7"), true);
+  assert.equal(isSameIp("203.0.113.7", "203.0.113.8"), false);
+  assert.equal(isSameIp("2001:0db8::1", "2001:db8:0:0:0:0:0:1"), true);
+  assert.equal(isSameIp("2001:db8::1", "2001:db8::2"), false);
+  assert.equal(isSameIp("2001:db8::1", "203.0.113.7"), false);
+  assert.equal(isSameIp("2001:db8::1", "invalid"), false);
 });
 
 test("extractIp trims a valid payload", () => {

@@ -32,7 +32,7 @@ test("a valid request returns a success envelope", async () => {
 
   assert.equal(response.ok, true);
   assert.deepEqual(response.data, sampleResult);
-  assert.equal(response.meta.protocolVersion, 1);
+  assert.equal(response.meta.protocolVersion, 2);
   assert.equal(response.meta.requestId, "req-1");
 });
 

@@ -10,10 +10,13 @@ import { createClock, makeAttempt } from "./helpers/fakes.mjs";
 
 const NOW = 1_700_000_000_000;
 
-function setup({ initial = {}, lookup, clock = createClock(NOW), onError } = {}) {
+function setup({ initial = {}, lookup, intelligence, clock = createClock(NOW), onError } = {}) {
   const area = createFakeArea(initial);
   const storage = createStorage({ area, now: clock, onError });
-  const manager = createRequestManager({ storage, lookup, now: clock });
+  const intel =
+    intelligence ??
+    { getIntelligence: async ({ ip, family }) => ({ status: "unavailable", ip, family }) };
+  const manager = createRequestManager({ storage, lookup, intelligence: intel, now: clock });
   return { area, storage, manager, clock };
 }
 
@@ -195,11 +198,132 @@ test("each request gets a unique id and a non-negative duration", async () => {
   assert.ok(second.meta.durationMs >= 0);
 });
 
+test("intelligence is fetched for the primary address and prefers IPv4", async () => {
+  const clock = createClock(NOW);
+  const calls = [];
+  const intelligence = {
+    async getIntelligence(options) {
+      calls.push(options);
+      return { status: "ok" };
+    }
+  };
+
+  const lookup = async ({ now }) =>
+    makeAttempt({
+      ipv4: "203.0.113.7",
+      ipv6: "2001:db8::1",
+      startedAt: now(),
+      completedAt: now()
+    });
+
+  const { manager } = setup({ lookup, intelligence, clock });
+  const output = await manager.getResult();
+
+  assert.deepEqual(calls, [{ ip: "203.0.113.7", family: "ipv4", force: false }]);
+  assert.equal(output.result.intelligence.status, "ok");
+});
+
+test("a fresh address cache still resolves intelligence without a lookup", async () => {
+  const clock = createClock(NOW);
+  let lookupCalls = 0;
+  const calls = [];
+  const intelligence = {
+    async getIntelligence(options) {
+      calls.push(options);
+      return { status: "ok" };
+    }
+  };
+
+  const lookup = async () => {
+    lookupCalls += 1;
+    return makeAttempt({});
+  };
+
+  const { manager } = setup({ initial: cachedSuccess(clock), lookup, intelligence, clock });
+  const output = await manager.getResult();
+
+  assert.equal(lookupCalls, 0);
+  assert.deepEqual(calls, [{ ip: "203.0.113.7", family: "ipv4", force: false }]);
+  assert.equal(output.meta.cached, true);
+});
+
+test("force is forwarded to the intelligence engine", async () => {
+  const clock = createClock(NOW);
+  const calls = [];
+  const intelligence = {
+    async getIntelligence(options) {
+      calls.push(options);
+      return { status: "ok" };
+    }
+  };
+  const lookup = async ({ now }) =>
+    makeAttempt({ ipv4: "203.0.113.7", startedAt: now(), completedAt: now() });
+
+  const { manager } = setup({ lookup, intelligence, clock });
+  await manager.getResult({ force: true });
+
+  assert.deepEqual(calls, [{ ip: "203.0.113.7", family: "ipv4", force: true }]);
+});
+
+test("an intelligence exception never hides the address result", async () => {
+  const clock = createClock(NOW);
+  const lookup = async ({ now }) =>
+    makeAttempt({ ipv4: "203.0.113.7", startedAt: now(), completedAt: now() });
+  const intelligence = {
+    async getIntelligence() {
+      throw new TypeError("intelligence bug");
+    }
+  };
+
+  const { manager } = setup({ lookup, intelligence, clock });
+  const output = await manager.getResult();
+
+  assert.equal(output.result.ipv4, "203.0.113.7");
+  assert.equal(output.result.intelligence.status, "error");
+  assert.equal(output.result.intelligence.errors[0].code, "INTERNAL");
+});
+
+test("no address means no intelligence request", async () => {
+  const clock = createClock(NOW);
+  let calls = 0;
+  const intelligence = {
+    async getIntelligence() {
+      calls += 1;
+      return { status: "ok" };
+    }
+  };
+  const lookup = async ({ now }) =>
+    makeAttempt({
+      errors: {
+        ipv4: { code: "NETWORK", message: "offline" },
+        ipv6: { code: "NETWORK", message: "offline" }
+      },
+      startedAt: now(),
+      completedAt: now()
+    });
+
+  const { manager } = setup({ lookup, intelligence, clock });
+  const output = await manager.getResult();
+
+  assert.equal(calls, 0);
+  assert.equal(output.result.intelligence.status, "unavailable");
+  assert.equal(output.result.intelligence.ip, null);
+});
+
 test("createRequestManager validates its dependencies", () => {
   assert.throws(() => createRequestManager({}), TypeError);
   assert.throws(() => createRequestManager({ storage: {}, lookup: () => {} }), TypeError);
   assert.throws(
     () => createRequestManager({ storage: { readCache() {}, writeCache() {} }, lookup: null }),
+    TypeError
+  );
+  assert.throws(
+    () =>
+      createRequestManager({
+        storage: { readCache() {}, writeCache() {} },
+        lookup: () => {},
+        intelligence: {}
+      }),
     TypeError
   );
 });

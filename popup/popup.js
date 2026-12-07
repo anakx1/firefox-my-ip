@@ -2,16 +2,21 @@
 
 import { copyText } from "./clipboard.js";
 import {
+  formatCoordinates,
+  getIntelligence,
+  intelligenceNoticeFor,
+  intelligenceStatusLabel,
   isRenderableResult,
   noticeFor,
   relativeTime,
   statusLabel,
   statusState
 } from "./format.js";
+import { buildReport } from "./report.js";
 
 const api = globalThis.browser ?? globalThis.chrome;
 
-const REQUEST_TIMEOUT_MS = 12_000;
+const REQUEST_TIMEOUT_MS = 25_000;
 const CLOCK_TICK_MS = 10_000;
 const COPY_FEEDBACK_MS = 1_500;
 
@@ -19,11 +24,31 @@ const els = {
   status: document.getElementById("status"),
   ipv4: document.getElementById("ipv4"),
   ipv6: document.getElementById("ipv6"),
-  ipv6Row: document.getElementById("ipv6-row"),
   copyIpv4: document.getElementById("copy-ipv4"),
   copyIpv6: document.getElementById("copy-ipv6"),
-  error: document.getElementById("error"),
+  notice: document.getElementById("notice"),
+  intelNotice: document.getElementById("intel-notice"),
+  country: document.getElementById("country"),
+  countryCode: document.getElementById("country-code"),
+  region: document.getElementById("region"),
+  regionCode: document.getElementById("region-code"),
+  city: document.getElementById("city"),
+  postalCode: document.getElementById("postal-code"),
+  coordinates: document.getElementById("coordinates"),
+  timezone: document.getElementById("timezone"),
+  isp: document.getElementById("isp"),
+  organization: document.getElementById("organization"),
+  asn: document.getElementById("asn"),
+  asnOrganization: document.getElementById("asn-organization"),
+  copyIsp: document.getElementById("copy-isp"),
+  copyAsn: document.getElementById("copy-asn"),
+  source: document.getElementById("source"),
+  intelAddress: document.getElementById("intel-address"),
+  intelUpdated: document.getElementById("intel-updated"),
+  intelStatus: document.getElementById("intel-status"),
+  addressCache: document.getElementById("address-cache"),
   refresh: document.getElementById("refresh"),
+  copyReport: document.getElementById("copy-report"),
   updated: document.getElementById("updated"),
   live: document.getElementById("live")
 };
@@ -31,6 +56,7 @@ const els = {
 const copyTimers = new WeakMap();
 
 let currentResult = null;
+let currentMeta = null;
 let loading = false;
 let clockTimer = null;
 
@@ -39,47 +65,134 @@ function setStatus(text, state) {
   els.status.dataset.state = state;
 }
 
-function setNotice(notice) {
+function setNotice(element, notice) {
   if (!notice) {
-    els.error.hidden = true;
-    els.error.textContent = "";
-    delete els.error.dataset.kind;
+    element.hidden = true;
+    element.textContent = "";
+    delete element.dataset.kind;
     return;
   }
 
-  els.error.textContent = notice.text;
-  els.error.dataset.kind = notice.kind;
-  els.error.hidden = false;
+  element.textContent = notice.text;
+  element.dataset.kind = notice.kind;
+  element.hidden = false;
 }
 
 function announce(text) {
   if (els.live) els.live.textContent = text;
 }
 
+function setDisplay(element, text, available) {
+  element.textContent = text;
+  element.classList.toggle("is-empty", !available);
+}
+
 function renderValue(element, button, value) {
-  if (value) {
-    element.textContent = value;
-    element.classList.remove("is-empty");
-    button.disabled = false;
+  const available = typeof value === "string" && value.trim() !== "";
+  setDisplay(element, available ? value : "Not available", available);
+  button.disabled = !available;
+}
+
+function setField(element, value) {
+  const available =
+    value !== null && value !== undefined && typeof value !== "object" && String(value).trim() !== "";
+  setDisplay(element, available ? String(value).trim() : "Not available", available);
+}
+
+function setFieldWithCopy(element, button, value) {
+  const available =
+    value !== null && value !== undefined && typeof value !== "object" && String(value).trim() !== "";
+  setDisplay(element, available ? String(value).trim() : "Not available", available);
+  button.disabled = !available;
+}
+
+function renderSource(provider) {
+  const name = typeof provider?.name === "string" ? provider.name.trim() : "";
+  if (name === "") {
+    els.source.textContent = "Not available";
+    els.source.classList.add("is-empty");
+    els.source.removeAttribute("href");
+    return;
+  }
+
+  els.source.textContent = name;
+  els.source.classList.remove("is-empty");
+  if (typeof provider.homepage === "string" && /^https:\/\/[^\s]+$/.test(provider.homepage)) {
+    els.source.href = provider.homepage;
   } else {
-    element.textContent = "not available";
-    element.classList.add("is-empty");
-    button.disabled = true;
+    els.source.removeAttribute("href");
   }
 }
 
-function render(result) {
+function renderIntelligence(result) {
+  const intelligence = getIntelligence(result);
+  const data = intelligence.data;
+
+  setField(els.country, data.country);
+  setField(els.countryCode, data.countryCode);
+  setField(els.region, data.region);
+  setField(els.regionCode, data.regionCode);
+  setField(els.city, data.city);
+  setField(els.postalCode, data.postalCode);
+
+  const hasCoordinates =
+    typeof data.latitude === "number" &&
+    Number.isFinite(data.latitude) &&
+    typeof data.longitude === "number" &&
+    Number.isFinite(data.longitude);
+  setDisplay(
+    els.coordinates,
+    hasCoordinates ? formatCoordinates(data) : "Not available",
+    hasCoordinates
+  );
+  setField(els.timezone, data.timezone);
+
+  setFieldWithCopy(els.isp, els.copyIsp, data.isp);
+  setField(els.organization, data.organization);
+  setFieldWithCopy(els.asn, els.copyAsn, data.asn);
+  setField(els.asnOrganization, data.asnOrganization);
+
+  const familyLabel =
+    intelligence.family === "ipv4" ? "IPv4" : intelligence.family === "ipv6" ? "IPv6" : null;
+  setDisplay(
+    els.intelAddress,
+    intelligence.ip && familyLabel
+      ? `${intelligence.ip} (${familyLabel})`
+      : intelligence.ip || "Not available",
+    Boolean(intelligence.ip)
+  );
+
+  renderSource(intelligence.provider);
+  els.intelUpdated.textContent = intelligence.fetchedAt
+    ? relativeTime(intelligence.fetchedAt)
+    : "Not available";
+  els.intelStatus.textContent = intelligenceStatusLabel(intelligence);
+}
+
+function addressCacheLabel(result, meta) {
+  if (!result) return "—";
+  if (result.stale) return "Last known";
+  if (meta?.cached === true) return "Cached";
+  if (meta?.cached === false) return "Live request";
+  return "—";
+}
+
+function render(result, meta) {
   currentResult = result;
+  currentMeta = meta;
 
   renderValue(els.ipv4, els.copyIpv4, result.ipv4);
   renderValue(els.ipv6, els.copyIpv6, result.ipv6);
-  els.ipv6Row.hidden = !result.ipv6;
+  renderIntelligence(result);
 
   const hasValues = Boolean(result.ipv4 || result.ipv6);
   els.updated.textContent = hasValues ? relativeTime(result.completedAt) : "";
+  els.addressCache.textContent = addressCacheLabel(result, meta);
+  els.copyReport.disabled = false;
 
   setStatus(statusLabel(result), statusState(result));
-  setNotice(noticeFor(result));
+  setNotice(els.notice, noticeFor(result));
+  setNotice(els.intelNotice, intelligenceNoticeFor(result));
 }
 
 function withTimeout(promise, timeoutMs, message) {
@@ -102,7 +215,10 @@ function unwrapResponse(response) {
     if (!isRenderableResult(response.data)) {
       throw new Error("The extension returned an invalid result.");
     }
-    return response.data;
+    return {
+      data: response.data,
+      meta: typeof response.meta === "object" && response.meta !== null ? response.meta : {}
+    };
   }
 
   if (response.ok === false) {
@@ -116,6 +232,18 @@ function unwrapResponse(response) {
   throw new Error("The extension returned an unexpected response.");
 }
 
+function renderEmpty() {
+  currentResult = null;
+  currentMeta = null;
+  renderValue(els.ipv4, els.copyIpv4, null);
+  renderValue(els.ipv6, els.copyIpv6, null);
+  renderIntelligence(null);
+  els.updated.textContent = "";
+  els.addressCache.textContent = "—";
+  els.copyReport.disabled = true;
+  setNotice(els.intelNotice, null);
+}
+
 function showLoadFailure(error) {
   const message =
     error instanceof Error && error.message
@@ -126,16 +254,13 @@ function showLoadFailure(error) {
   if (currentResult && hasValues) {
     // Keep the values visible, but say clearly that they are not fresh.
     setStatus("last known", "stale");
-    setNotice({ kind: "stale", text: `${message} Showing the last known result.` });
+    setNotice(els.notice, { kind: "stale", text: `${message} Showing the last known result.` });
     return;
   }
 
-  renderValue(els.ipv4, els.copyIpv4, null);
-  renderValue(els.ipv6, els.copyIpv6, null);
-  els.ipv6Row.hidden = true;
-  els.updated.textContent = "";
+  renderEmpty();
   setStatus("offline", "error");
-  setNotice({ kind: "error", text: message });
+  setNotice(els.notice, { kind: "error", text: message });
 }
 
 async function load(force = false) {
@@ -143,6 +268,7 @@ async function load(force = false) {
 
   loading = true;
   els.refresh.disabled = true;
+  els.copyReport.disabled = true;
   setStatus(force ? "refreshing…" : "checking…", "loading");
 
   try {
@@ -151,12 +277,14 @@ async function load(force = false) {
       REQUEST_TIMEOUT_MS,
       "The extension background did not respond in time."
     );
-    render(unwrapResponse(response));
+    const { data, meta } = unwrapResponse(response);
+    render(data, meta);
   } catch (error) {
     showLoadFailure(error);
   } finally {
     loading = false;
     els.refresh.disabled = false;
+    if (currentResult) els.copyReport.disabled = false;
   }
 }
 
@@ -181,7 +309,7 @@ function flashButton(button, text, className) {
   );
 }
 
-async function handleCopy(button, value, label) {
+async function handleCopy(button, value, label, successText = "Copied") {
   if (!value) return;
 
   let result;
@@ -192,11 +320,11 @@ async function handleCopy(button, value, label) {
   }
 
   if (result.ok) {
-    flashButton(button, "Copied", "copied");
-    announce(`${label} address copied to clipboard.`);
+    flashButton(button, successText, "copied");
+    announce(`${label} copied to clipboard.`);
   } else {
     flashButton(button, "Copy failed", "copy-error");
-    announce(`Could not copy the ${label} address. Select it and copy manually.`);
+    announce(`Could not copy the ${label}. Select it and copy manually.`);
   }
 }
 
@@ -205,11 +333,26 @@ els.refresh.addEventListener("click", () => {
 });
 
 els.copyIpv4.addEventListener("click", () => {
-  handleCopy(els.copyIpv4, currentResult?.ipv4 ?? null, "IPv4");
+  handleCopy(els.copyIpv4, currentResult?.ipv4 ?? null, "IPv4 address");
 });
 
 els.copyIpv6.addEventListener("click", () => {
-  handleCopy(els.copyIpv6, currentResult?.ipv6 ?? null, "IPv6");
+  handleCopy(els.copyIpv6, currentResult?.ipv6 ?? null, "IPv6 address");
+});
+
+els.copyIsp.addEventListener("click", () => {
+  const isp = getIntelligence(currentResult).data.isp;
+  handleCopy(els.copyIsp, isp, "ISP");
+});
+
+els.copyAsn.addEventListener("click", () => {
+  const asn = getIntelligence(currentResult).data.asn;
+  handleCopy(els.copyAsn, asn, "ASN");
+});
+
+els.copyReport.addEventListener("click", () => {
+  if (!currentResult) return;
+  handleCopy(els.copyReport, buildReport(currentResult), "report", "Report copied");
 });
 
 function stopClock() {
@@ -225,6 +368,14 @@ function startClock() {
     if (!currentResult) return;
     const hasValues = Boolean(currentResult.ipv4 || currentResult.ipv6);
     if (hasValues) els.updated.textContent = relativeTime(currentResult.completedAt);
+
+    const intelligence = getIntelligence(currentResult);
+    if (intelligence.fetchedAt) {
+      els.intelUpdated.textContent = relativeTime(intelligence.fetchedAt);
+    }
+
+    const intelNotice = intelligenceNoticeFor(currentResult);
+    if (intelNotice) setNotice(els.intelNotice, intelNotice);
   }, CLOCK_TICK_MS);
 }
 

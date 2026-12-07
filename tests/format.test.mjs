@@ -1,9 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
+import { createEmptyData } from "../modules/intelligence/normalize.js";
 import {
+  formatCoordinates,
+  formatDelay,
+  formatField,
+  getIntelligence,
+  hasIntelligenceData,
+  intelligenceNoticeFor,
+  intelligenceStatusLabel,
+  isRenderableIntelligence,
   isRenderableResult,
   noticeFor,
+  providerLabel,
   relativeTime,
   statusLabel,
   statusState
@@ -141,4 +151,165 @@ test("noticeFor has a fallback reason for stale results without details", () => 
 
   assert.equal(notice.kind, "stale");
   assert.match(notice.text, /the refresh failed/);
+});
+
+function intelligence(overrides = {}) {
+  return {
+    status: "ok",
+    ip: "203.0.113.7",
+    family: "ipv4",
+    cached: false,
+    stale: false,
+    fetchedAt: NOW,
+    provider: { id: "ipwhois", name: "IPWhois", homepage: "https://ipwho.is" },
+    data: { ...createEmptyData(), country: "Australia", city: "Brisbane", isp: "Cloudflare" },
+    errors: [],
+    retryAfterMs: null,
+    ...overrides
+  };
+}
+
+test("isRenderableIntelligence accepts valid results and rejects malformed ones", () => {
+  assert.equal(isRenderableIntelligence(intelligence()), true);
+  assert.equal(isRenderableIntelligence(intelligence({ provider: null })), true);
+  assert.equal(isRenderableIntelligence(intelligence({ status: "unavailable", ip: null, family: null })), true);
+
+  const invalid = [
+    null,
+    "intel",
+    intelligence({ status: "weird" }),
+    intelligence({ cached: "no" }),
+    intelligence({ stale: 1 }),
+    intelligence({ fetchedAt: "now" }),
+    intelligence({ provider: { id: "", name: "X" } }),
+    intelligence({ provider: { id: "x" } }),
+    intelligence({ data: null }),
+    intelligence({ errors: null }),
+    intelligence({ retryAfterMs: -1 })
+  ];
+
+  for (const value of invalid) {
+    assert.equal(isRenderableIntelligence(value), false, JSON.stringify(value));
+  }
+});
+
+test("isRenderableResult accepts additive intelligence and rejects invalid intelligence", () => {
+  assert.equal(isRenderableResult(result({ intelligence: intelligence() })), true);
+  assert.equal(isRenderableResult(result({ intelligence: intelligence({ status: "bad" }) })), false);
+});
+
+test("getIntelligence returns a safe empty shape for missing data", () => {
+  const empty = getIntelligence(null);
+  assert.equal(empty.status, "unavailable");
+  assert.equal(empty.cached, false);
+  assert.equal(empty.data.country, null);
+  assert.equal(getIntelligence({}).status, "unavailable");
+  assert.equal(getIntelligence({ intelligence: intelligence() }).data.city, "Brisbane");
+});
+
+test("field, coordinate and delay formatters are explicit about missing values", () => {
+  assert.equal(formatField(null), "Not available");
+  assert.equal(formatField("  "), "Not available");
+  assert.equal(formatField("Brisbane"), "Brisbane");
+  assert.equal(formatField(0), "0");
+  assert.equal(formatField(Number.NaN), "Not available");
+
+  assert.equal(formatCoordinates({ latitude: -27.4679371, longitude: 153.0280882 }), "-27.46794, 153.02809");
+  assert.equal(formatCoordinates({ latitude: null, longitude: 153 }), "Not available");
+
+  assert.equal(formatDelay(0), "");
+  assert.equal(formatDelay(1_500), "in 2s");
+  assert.equal(formatDelay(60_000), "in 1 min");
+  assert.equal(formatDelay(3_600_000), "in 1 h");
+  assert.equal(formatDelay(90_000_000), "in 2 d");
+});
+
+test("intelligence labels describe source, cache and data presence", () => {
+  assert.equal(providerLabel(intelligence()), "IPWhois");
+  assert.equal(providerLabel(intelligence({ provider: null })), "Not available");
+
+  assert.equal(intelligenceStatusLabel(null), "Not available");
+  assert.equal(intelligenceStatusLabel(intelligence({ status: "unavailable" })), "Not available");
+  assert.equal(intelligenceStatusLabel(intelligence({ status: "error" })), "unavailable");
+  assert.equal(intelligenceStatusLabel(intelligence({ status: "error", stale: true })), "last known");
+  assert.equal(intelligenceStatusLabel(intelligence({ cached: true })), "cached");
+  assert.equal(intelligenceStatusLabel(intelligence()), "fresh");
+
+  assert.equal(hasIntelligenceData(createEmptyData()), false);
+  assert.equal(hasIntelligenceData(intelligence().data), true);
+});
+
+test("intelligenceNoticeFor stays silent for healthy intelligence", () => {
+  assert.equal(intelligenceNoticeFor(result()), null);
+  assert.equal(intelligenceNoticeFor(result({ intelligence: intelligence({ status: "unavailable" }) })), null);
+  assert.equal(intelligenceNoticeFor(null), null);
+});
+
+test("intelligenceNoticeFor explains a fallback provider", () => {
+  const notice = intelligenceNoticeFor(
+    result({
+      intelligence: intelligence({
+        provider: { id: "ipquery", name: "IPQuery", homepage: "https://ipquery.io" },
+        errors: [
+          { provider: "ipwhois", code: "TIMEOUT", message: "The IP service took too long." }
+        ]
+      })
+    })
+  );
+
+  assert.equal(notice.kind, "warning");
+  assert.match(notice.text, /fallback/);
+  assert.match(notice.text, /ipwhois/);
+  assert.match(notice.text, /IPQuery/);
+});
+
+test("intelligenceNoticeFor explains total failure with retry timing", () => {
+  const notice = intelligenceNoticeFor(
+    result({
+      intelligence: intelligence({
+        status: "error",
+        provider: null,
+        data: createEmptyData(),
+        errors: [
+          { provider: "ipwhois", code: "RATE_LIMIT", message: "Rate limited." },
+          { provider: "ipquery", code: "NETWORK", message: "Offline." }
+        ],
+        retryAfterMs: 5 * 60_000
+      })
+    })
+  );
+
+  assert.equal(notice.kind, "error");
+  assert.match(notice.text, /Rate limited/);
+  assert.match(notice.text, /2 providers failed/);
+  assert.match(notice.text, /Try again in 5 min/);
+});
+
+test("intelligenceNoticeFor explains stale intelligence", () => {
+  const notice = intelligenceNoticeFor(
+    result({
+      intelligence: intelligence({
+        status: "error",
+        cached: true,
+        stale: true,
+        fetchedAt: NOW - 3_600_000,
+        errors: [{ provider: "ipwhois", code: "TIMEOUT", message: "Timed out." }]
+      })
+    }),
+    NOW
+  );
+
+  assert.equal(notice.kind, "stale");
+  assert.match(notice.text, /last successful lookup/);
+  assert.match(notice.text, /1 h ago/);
+  assert.match(notice.text, /Timed out/);
+});
+
+test("intelligenceNoticeFor warns when a provider returned no details", () => {
+  const notice = intelligenceNoticeFor(
+    result({ intelligence: intelligence({ data: createEmptyData() }) })
+  );
+
+  assert.equal(notice.kind, "warning");
+  assert.match(notice.text, /no location or network details/);
 });

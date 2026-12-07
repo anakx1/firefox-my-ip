@@ -63,6 +63,46 @@ export function classifyIp(value) {
   return null;
 }
 
+function ipv4Groups(value) {
+  const octets = value.split(".").map(Number);
+  return [
+    ((octets[0] << 8) | octets[1]).toString(16),
+    ((octets[2] << 8) | octets[3]).toString(16)
+  ];
+}
+
+function expandGroups(groups) {
+  return groups.flatMap((group) => (group.includes(".") ? ipv4Groups(group) : [group]));
+}
+
+/**
+ * Returns a stable comparison form for a valid address without changing IPv4
+ * text. IPv6 is fully expanded and lowercased, so `2001:0DB8::1` and
+ * `2001:db8:0:0:0:0:0:1` compare equal.
+ */
+export function canonicalizeIp(value) {
+  if (isValidIPv4(value)) return value;
+  if (!isValidIPv6(value)) return null;
+
+  const lower = value.toLowerCase();
+  const parts = lower.split("::");
+  const left = expandGroups(parts[0] === "" ? [] : parts[0].split(":"));
+  const right =
+    parts.length === 2 && parts[1] !== "" ? expandGroups(parts[1].split(":")) : [];
+  const missing = parts.length === 2 ? 8 - left.length - right.length : 0;
+  const middle = missing > 0 ? new Array(missing).fill("0") : [];
+
+  return [...left, ...middle, ...right]
+    .map((group) => group.replace(/^0+(?=.)/, ""))
+    .join(":");
+}
+
+export function isSameIp(left, right) {
+  const a = canonicalizeIp(left);
+  const b = canonicalizeIp(right);
+  return a !== null && b !== null && a === b;
+}
+
 /**
  * Extracts and sanitizes the `ip` field from an ipify-style payload.
  * Wrong shapes are reported as invalid responses rather than invalid addresses.

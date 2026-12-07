@@ -26,7 +26,9 @@ test("manifest requests no unnecessary permissions", () => {
   assert.deepEqual(manifest.permissions, ["storage"]);
   assert.deepEqual(manifest.host_permissions, [
     "https://api.ipify.org/*",
-    "https://api64.ipify.org/*"
+    "https://api64.ipify.org/*",
+    "https://ipwho.is/*",
+    "https://api.ipquery.io/*"
   ]);
 });
 

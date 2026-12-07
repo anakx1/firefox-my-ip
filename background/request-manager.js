@@ -2,6 +2,10 @@
 
 import { toErrorInfo } from "../modules/utils/errors.js";
 import { buildCacheEntry, isFresh, toPublicResult } from "../modules/storage/cache.js";
+import {
+  createFailedIntelligence,
+  createUnavailableIntelligence
+} from "../modules/intelligence/result.js";
 
 let requestCounter = 0;
 
@@ -10,18 +14,27 @@ function defaultRequestId() {
   return `req-${Date.now().toString(36)}-${requestCounter}`;
 }
 
+function primaryAddress(result) {
+  if (result?.ipv4) return { ip: result.ipv4, family: "ipv4" };
+  if (result?.ipv6) return { ip: result.ipv6, family: "ipv6" };
+  return { ip: null, family: null };
+}
+
 /**
  * Serializes lookups behind a single in-flight promise.
  *
  * - The in-flight slot is claimed synchronously, before any `await`, so two
  *   simultaneous popups cannot both start a lookup.
- * - `force` always bypasses a fresh cache, but joins an already running
- *   lookup instead of firing a duplicate pair of requests.
+ * - `force` always bypasses address and intelligence result caches, but joins
+ *   an already running lookup instead of firing duplicate requests.
  * - A generation guard prevents a superseded attempt from overwriting cache.
+ * - Intelligence errors are independent: an address result is still returned
+ *   when every intelligence provider fails.
  */
 export function createRequestManager({
   storage,
   lookup,
+  intelligence,
   now = Date.now,
   generateId = defaultRequestId
 } = {}) {
@@ -31,9 +44,23 @@ export function createRequestManager({
   if (typeof lookup !== "function") {
     throw new TypeError("createRequestManager requires a lookup function");
   }
+  if (!intelligence || typeof intelligence.getIntelligence !== "function") {
+    throw new TypeError("createRequestManager requires an intelligence engine");
+  }
 
   let inFlight = null;
   let generation = 0;
+
+  async function resolveIntelligence(result, { force }) {
+    const primary = primaryAddress(result);
+    if (!primary.ip) return createUnavailableIntelligence();
+
+    try {
+      return await intelligence.getIntelligence({ ...primary, force });
+    } catch (error) {
+      return createFailedIntelligence({ ...primary, error });
+    }
+  }
 
   function getResult({ force = false } = {}) {
     if (inFlight) return inFlight.promise;
@@ -53,8 +80,9 @@ export function createRequestManager({
     const previous = await storage.readCache();
 
     if (!force && previous && isFresh(previous, now())) {
+      const result = toPublicResult(previous);
       return {
-        result: toPublicResult(previous),
+        result: { ...result, intelligence: await resolveIntelligence(result, { force: false }) },
         meta: {
           cached: true,
           cacheWriteFailed: false,
@@ -89,8 +117,9 @@ export function createRequestManager({
       cacheWriteFailed = !(await storage.writeCache(entry));
     }
 
+    const result = toPublicResult(entry);
     return {
-      result: toPublicResult(entry),
+      result: { ...result, intelligence: await resolveIntelligence(result, { force }) },
       meta: {
         cached: false,
         cacheWriteFailed,

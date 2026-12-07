@@ -3,7 +3,7 @@
 import { AppError, ErrorCode, toErrorInfo } from "../modules/utils/errors.js";
 
 export const SUPPORTED_TYPE = "ip:get";
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 function isPlainObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
