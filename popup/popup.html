@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>My IP</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="card">
+      <header class="head">
+        <img class="logo" src="../icons/ip-32.png" alt="" width="20" height="20" />
+        <h1>Public IP</h1>
+        <span id="status" class="status" role="status" aria-live="polite" data-state="loading">checking…</span>
+      </header>
+
+      <section class="rows">
+        <div class="row">
+          <span class="label">IPv4</span>
+          <span class="value" id="ipv4">—</span>
+          <button class="copy" id="copy-ipv4" type="button" disabled>Copy</button>
+        </div>
+        <div class="row" id="ipv6-row" hidden>
+          <span class="label">IPv6</span>
+          <span class="value" id="ipv6">—</span>
+          <button class="copy" id="copy-ipv6" type="button" disabled>Copy</button>
+        </div>
+      </section>
+
+      <p id="error" class="error" hidden></p>
+
+      <footer class="foot">
+        <button id="refresh" class="refresh" type="button">Refresh</button>
+        <span id="updated" class="updated"></span>
+      </footer>
+    </main>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

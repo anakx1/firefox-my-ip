@@ -1,0 +1,11 @@
+{
+  "name": "firefox-my-ip",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Firefox MV3 extension that shows your public IPv4/IPv6 address.",
+  "scripts": {
+    "icons": "node tools/gen-icons.mjs",
+    "build": "node tools/build-xpi.mjs",
+    "lint": "web-ext lint --source-dir . --ignore-files dist tools"
+  }
+}

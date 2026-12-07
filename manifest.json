@@ -1,0 +1,39 @@
+{
+  "manifest_version": 3,
+  "name": "My IP",
+  "version": "1.0.0",
+  "description": "Shows your public IP address (IPv4 and IPv6) with one-click copy.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "my-ip@local.example",
+      "strict_min_version": "109.0",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
+    }
+  },
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://api.ipify.org/*",
+    "https://api64.ipify.org/*"
+  ],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "action": {
+    "default_title": "My IP",
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "icons/ip-16.png",
+      "32": "icons/ip-32.png",
+      "48": "icons/ip-48.png"
+    }
+  },
+  "icons": {
+    "16": "icons/ip-16.png",
+    "32": "icons/ip-32.png",
+    "48": "icons/ip-48.png",
+    "96": "icons/ip-96.png",
+    "128": "icons/ip-128.png"
+  }
+}
