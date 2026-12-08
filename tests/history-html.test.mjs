@@ -82,7 +82,7 @@ test("the history page keeps MV3's no-inline-script rule and local assets", () =
 
 test("the build and manifest include the history page", () => {
   assert.match(build, /const ENTRIES = \[[^\]]*"history"/);
-  assert.equal(manifest.version, "1.5.0");
+  assert.equal(manifest.version, "1.6.0");
   assert.ok(manifest.permissions.includes("alarms"));
   assert.ok(manifest.optional_permissions.includes("notifications"));
 });

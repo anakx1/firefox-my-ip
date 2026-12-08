@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Network Tools — My IP</title>
+    <link rel="stylesheet" href="network-tools.css" />
+  </head>
+  <body>
+    <main class="page">
+      <header class="page-head">
+        <div>
+          <p class="eyebrow">My IP</p>
+          <h1>Network Tools</h1>
+          <p class="subtitle">IP lookup, subnetting, DNS, RDAP and endpoint checks</p>
+        </div>
+        <span id="page-status" class="status" data-state="idle" role="status" aria-live="polite">Ready</span>
+      </header>
+
+      <section class="panel search-panel" aria-labelledby="tools-title">
+        <h2 id="tools-title" class="sr-only">Available tools</h2>
+        <div class="search-row">
+          <label class="sr-only" for="tool-search">Search tools</label>
+          <input id="tool-search" type="search" placeholder="Search tools, e.g. DNS, subnet, RDAP…" autocomplete="off" />
+          <button id="clear-search" type="button">Clear</button>
+        </div>
+        <nav id="tool-nav" class="tool-nav" aria-label="Network tools">
+          <button type="button" class="tool-tab is-active" data-tool="lookup" data-keywords="ip lookup geolocation location isp asn rdap network range current address">IP Lookup</button>
+          <button type="button" class="tool-tab" data-tool="subnet" data-keywords="subnet calculator mask wildcard broadcast network address ipv4">Subnet Calculator</button>
+          <button type="button" class="tool-tab" data-tool="cidr" data-keywords="cidr prefix subnet breakdown mask conversion ipv4">CIDR Calculator</button>
+          <button type="button" class="tool-tab" data-tool="validator" data-keywords="ip validator classify public private loopback link local reserved ipv4 ipv6">IP Validator</button>
+          <button type="button" class="tool-tab" data-tool="dns" data-keywords="dns doh a aaaa mx txt ns cname soa ptr ttl cloudflare">DNS Lookup</button>
+          <button type="button" class="tool-tab" data-tool="reverse" data-keywords="reverse dns ptr in-addr.arpa ip6.arpa">Reverse DNS</button>
+          <button type="button" class="tool-tab" data-tool="rdap" data-keywords="whois rdap registration network organization range asn">WHOIS / RDAP</button>
+          <button type="button" class="tool-tab" data-tool="endpoint" data-keywords="port endpoint https check status latency cors header">Endpoint Checker</button>
+        </nav>
+        <p id="no-tools" class="hint" hidden>No tools match that search.</p>
+      </section>
+
+      <section id="tool-lookup" class="tool-panel panel" data-tool-panel="lookup" aria-labelledby="lookup-title">
+        <div class="section-head">
+          <div>
+            <h2 id="lookup-title">IP Lookup</h2>
+            <p class="hint">Look up any IPv4 or IPv6 address without replacing your current-IP profile.</p>
+          </div>
+          <button id="lookup-copy" type="button" disabled>Copy result</button>
+        </div>
+        <details class="usage">
+          <summary>How to use</summary>
+          <p>
+            Use <strong>Check my current IP</strong> for your connection. Use the second form to
+            look up any address. Location and provider fields come from IPWhois/IPQuery; network
+            registration and range come from RDAP.
+          </p>
+        </details>
+
+        <div class="current-card">
+          <div class="section-head">
+            <h3>Current connection</h3>
+            <button id="current-check" type="button">Check my current IP</button>
+          </div>
+          <p id="current-status" class="tool-state" role="status" aria-live="polite" hidden></p>
+          <p id="current-error" class="error" role="alert" hidden></p>
+          <dl id="current-result" class="facts" hidden>
+            <div><dt>IPv4</dt><dd id="current-ipv4">Not available</dd></div>
+            <div><dt>IPv6</dt><dd id="current-ipv6">Not available</dd></div>
+            <div><dt>Use address</dt><dd class="current-actions"><button id="use-current-ipv4" type="button" disabled>Use IPv4</button> <button id="use-current-ipv6" type="button" disabled>Use IPv6</button></dd></div>
+          </dl>
+          <p class="hint">The current-IP check uses the existing <code>ip:get</code> request and its normal cache.</p>
+        </div>
+
+        <form id="lookup-form" class="form-grid" novalidate>
+          <label for="lookup-ip">IP address</label>
+          <input id="lookup-ip" name="lookup-ip" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="8.8.8.8 or 2001:4860:4860::8888" />
+          <div class="form-actions">
+            <button id="lookup-run" class="primary" type="submit">Look up IP</button>
+          </div>
+        </form>
+        <p id="lookup-status" class="tool-state" role="status" aria-live="polite" hidden></p>
+        <p id="lookup-error" class="error" role="alert" hidden></p>
+
+        <div id="lookup-result" class="result-block" hidden>
+          <dl class="facts">
+            <div><dt>Address</dt><dd id="lookup-address">Not available</dd></div>
+            <div><dt>Family</dt><dd id="lookup-family">Not available</dd></div>
+            <div><dt>Country</dt><dd id="lookup-country">Not available</dd></div>
+            <div><dt>Region</dt><dd id="lookup-region">Not available</dd></div>
+            <div><dt>City</dt><dd id="lookup-city">Not available</dd></div>
+            <div><dt>ISP</dt><dd id="lookup-isp">Not available</dd></div>
+            <div><dt>Organization</dt><dd id="lookup-org">Not available</dd></div>
+            <div><dt>ASN</dt><dd id="lookup-asn">Not available</dd></div>
+            <div><dt>ASN organization</dt><dd id="lookup-asn-org">Not available</dd></div>
+            <div><dt>Network range</dt><dd id="lookup-network-range">Not available</dd></div>
+            <div><dt>Intelligence source</dt><dd id="lookup-provider">Not available</dd></div>
+          </dl>
+          <div class="sub-result">
+            <h3>Network registration (RDAP)</h3>
+            <dl class="facts">
+              <div><dt>Network</dt><dd id="lookup-rdap-name">Not available</dd></div>
+              <div><dt>Handle</dt><dd id="lookup-rdap-handle">Not available</dd></div>
+              <div><dt>Range</dt><dd id="lookup-rdap-range">Not available</dd></div>
+              <div><dt>Organization</dt><dd id="lookup-rdap-org">Not available</dd></div>
+              <div><dt>Registered</dt><dd id="lookup-rdap-registered">Not available</dd></div>
+              <div><dt>Last changed</dt><dd id="lookup-rdap-changed">Not available</dd></div>
+              <div><dt>Status</dt><dd id="lookup-rdap-status">Not available</dd></div>
+            </dl>
+          </div>
+          <p id="lookup-note" class="hint"></p>
+        </div>
+      </section>
+
+      <section id="tool-subnet" class="tool-panel panel" data-tool-panel="subnet" aria-labelledby="subnet-title" hidden>
+        <div class="section-head">
+          <div>
+            <h2 id="subnet-title">IPv4 Subnet Calculator</h2>
+            <p class="hint">Calculate a network from an address and a mask or CIDR prefix.</p>
+          </div>
+          <button id="subnet-copy" type="button" disabled>Copy result</button>
+        </div>
+        <details class="usage">
+          <summary>How to use</summary>
+          <p>Enter an IPv4 address and either a dotted mask or a prefix. Host bits are cleared in the calculation. The IP field may also contain a CIDR suffix, for example <code>192.168.1.10/24</code>.</p>
+        </details>
+        <form id="subnet-form" class="form-grid" novalidate>
+          <label for="subnet-ip">IPv4 address</label>
+          <input id="subnet-ip" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.168.1.10" />
+          <label for="subnet-mask">Mask or CIDR</label>
+          <input id="subnet-mask" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="255.255.255.0 or /24" />
+          <div class="form-actions">
+            <button id="subnet-run" class="primary" type="submit">Calculate subnet</button>
+          </div>
+        </form>
+        <p id="subnet-status" class="tool-state" role="status" aria-live="polite" hidden></p>
+        <p id="subnet-error" class="error" role="alert" hidden></p>
+        <dl id="subnet-result" class="facts" hidden>
+          <div><dt>Network address</dt><dd id="subnet-network">Not available</dd></div>
+          <div><dt>Broadcast address</dt><dd id="subnet-broadcast">Not available</dd></div>
+          <div><dt>First usable IP</dt><dd id="subnet-first">Not available</dd></div>
+          <div><dt>Last usable IP</dt><dd id="subnet-last">Not available</dd></div>
+          <div><dt>Total addresses</dt><dd id="subnet-total">Not available</dd></div>
+          <div><dt>Usable addresses</dt><dd id="subnet-usable">Not available</dd></div>
+          <div><dt>Subnet mask</dt><dd id="subnet-mask-value">Not available</dd></div>
+          <div><dt>Wildcard mask</dt><dd id="subnet-wildcard">Not available</dd></div>
+          <div><dt>CIDR</dt><dd id="subnet-cidr">Not available</dd></div>
+        </dl>
+        <p id="subnet-note" class="hint" hidden></p>
+      </section>
+
+      <section id="tool-cidr" class="tool-panel panel" data-tool-panel="cidr" aria-labelledby="cidr-title" hidden>
+        <div class="section-head">
+          <div>
+            <h2 id="cidr-title">CIDR Calculator</h2>
+            <p class="hint">Validate a CIDR block, convert its prefix and break it into subnets.</p>
+          </div>
+          <button id="cidr-copy" type="button" disabled>Copy result</button>
+        </div>
+        <details class="usage">
+          <summary>How to use</summary>
+          <p>Enter an IPv4 CIDR block. Optionally enter a larger target prefix, such as <code>26</code>, to enumerate subnets. At most 256 subnet rows are displayed. IPv6 subnetting is outside this calculator.</p>
+        </details>
+        <form id="cidr-form" class="form-grid" novalidate>
+          <label for="cidr-input">CIDR block</label>
+          <input id="cidr-input" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="10.20.30.0/22" />
+          <label for="cidr-breakdown-prefix">Breakdown prefix (optional)</label>
+          <input id="cidr-breakdown-prefix" type="text" inputmode="numeric" autocomplete="off" placeholder="e.g. 26" />
+          <div class="form-actions">
+            <button id="cidr-run" class="primary" type="submit">Calculate CIDR</button>
+          </div>
+        </form>
+        <p id="cidr-status" class="tool-state" role="status" aria-live="polite" hidden></p>
+        <p id="cidr-error" class="error" role="alert" hidden></p>
+        <dl id="cidr-result" class="facts" hidden>
+          <div><dt>Network</dt><dd id="cidr-network">Not available</dd></div>
+          <div><dt>Address range</dt><dd id="cidr-range">Not available</dd></div>
+          <div><dt>Broadcast</dt><dd id="cidr-broadcast">Not available</dd></div>
+          <div><dt>Prefix</dt><dd id="cidr-prefix">Not available</dd></div>
+          <div><dt>Subnet mask</dt><dd id="cidr-mask">Not available</dd></div>
+          <div><dt>Wildcard mask</dt><dd id="cidr-wildcard">Not available</dd></div>
+          <div><dt>Total addresses</dt><dd id="cidr-total">Not available</dd></div>
+          <div><dt>Usable addresses</dt><dd id="cidr-usable">Not available</dd></div>
+        </dl>
+        <div id="cidr-breakdown" class="table-wrap" hidden>
+          <h3 id="cidr-breakdown-summary">Subnet breakdown</h3>
+          <table>
+            <thead><tr><th>#</th><th>Network</th><th>Range</th><th>Usable</th></tr></thead>
+            <tbody id="cidr-breakdown-body"></tbody>
+          </table>
+          <p id="cidr-breakdown-note" class="hint" hidden></p>
+        </div>
+      </section>
+
+      <section id="tool-validator" class="tool-panel panel" data-tool-panel="validator" aria-labelledby="validator-title" hidden>
+        <div class="section-head">
+          <div>
+            <h2 id="validator-title">IP Validator</h2>
+            <p class="hint">Check syntax and classify IPv4 or IPv6 addresses.</p>
+          </div>
+          <button id="validator-copy" type="button" disabled>Copy result</button>
+        </div>
+        <details class="usage">
+          <summary>How to use</summary>
+          <p>Enter a single IPv4 or IPv6 address. “Public” means globally routable; special-purpose ranges are reported as private, loopback, link-local or reserved with a reason.</p>
+        </details>
+        <form id="validator-form" class="form-grid" novalidate>
+          <label for="validator-ip">IP address</label>
+          <input id="validator-ip" type="text" autocomplete="off" spellcheck="false" placeholder="192.168.1.1 or fe80::1" />
+          <div class="form-actions">
+            <button id="validator-run" class="primary" type="submit">Validate address</button>
+          </div>
+        </form>
+        <p id="validator-status" class="tool-state" role="status" aria-live="polite" hidden></p>
+        <p id="validator-error" class="error" role="alert" hidden></p>
+        <dl id="validator-result" class="facts" hidden>
+          <div><dt>Family</dt><dd id="validator-family">Not available</dd></div>
+          <div><dt>Canonical form</dt><dd id="validator-canonical">Not available</dd></div>
+          <div><dt>Classification</dt><dd id="validator-classification">Not available</dd></div>
+          <div><dt>Reason</dt><dd id="validator-reason">Not available</dd></div>
+          <div><dt>Range</dt><dd id="validator-range">Not available</dd></div>
+        </dl>
+      </section>
+
+      <section id="tool-dns" class="tool-panel panel" data-tool-panel="dns" aria-labelledby="dns-title" hidden>
+        <div class="section-head">
+          <div>
+            <h2 id="dns-title">DNS Lookup</h2>
+            <p class="hint">Query DNS records through Cloudflare DNS-over-HTTPS.</p>
+          </div>
+          <button id="dns-copy" type="button" disabled>Copy result</button>
+        </div>
+        <details class="usage">
+          <summary>How to use</summary>
+          <p>Enter a DNS name and choose a record type. Results come from the Cloudflare DoH endpoint, not necessarily from your system resolver. TTLs are returned when the provider supplies them.</p>
+        </details>
+        <form id="dns-form" class="form-grid" novalidate>
+          <label for="dns-name">DNS name</label>
+          <input id="dns-name" type="text" autocomplete="off" spellcheck="false" placeholder="example.com" />
+          <label for="dns-type">Record type</label>
+          <select id="dns-type" name="dns-type">
+            <option value="A" selected>A</option>
+            <option value="AAAA">AAAA</option>
+            <option value="MX">MX</option>
+            <option value="TXT">TXT</option>
+            <option value="NS">NS</option>
+            <option value="CNAME">CNAME</option>
+            <option value="SOA">SOA</option>
+            <option value="PTR">PTR</option>
+          </select>
+          <div class="form-actions">
+            <button id="dns-run" class="primary" type="submit">Look up DNS</button>
+          </div>
+        </form>
+        <p id="dns-status" class="tool-state" role="status" aria-live="polite" hidden></p>
+        <p id="dns-error" class="error" role="alert" hidden></p>
+        <div id="dns-result" class="result-block" hidden>
+          <dl class="facts">
+            <div><dt>Query</dt><dd id="dns-query">Not available</dd></div>
+            <div><dt>Provider</dt><dd id="dns-provider">Not available</dd></div>
+            <div><dt>Response</dt><dd id="dns-rcode">Not available</dd></div>
+            <div><dt>Record count</dt><dd id="dns-record-count">Not available</dd></div>
+          </dl>
+          <ul id="dns-records" class="record-list"></ul>
+          <p id="dns-no-records" class="hint" hidden>No records were returned for this query.</p>
+          <p class="hint">DNS-over-HTTPS results may differ from your system resolver because of caches, split DNS, filtering or resolver policy.</p>
+        </div>
+      </section>
+
+      <section id="tool-reverse" class="tool-panel panel" data-tool-panel="reverse" aria-labelledby="reverse-title" hidden>
+        <div class="section-head">
+          <div>
+            <h2 id="reverse-title">Reverse DNS</h2>
+            <p class="hint">Resolve an IPv4 or IPv6 PTR record through DNS-over-HTTPS.</p>
+          </div>
+          <button id="reverse-copy" type="button" disabled>Copy result</button>
+        </div>
+        <details class="usage">
+          <summary>How to use</summary>
+          <p>Enter an IP address. The tool builds the correct <code>in-addr.arpa</code> or <code>ip6.arpa</code> query name and asks Cloudflare DoH for PTR records.</p>
+        </details>
+        <form id="reverse-form" class="form-grid" novalidate>
+          <label for="reverse-ip">IP address</label>
+          <input id="reverse-ip" type="text" autocomplete="off" spellcheck="false" placeholder="8.8.8.8 or 2001:4860:4860::8888" />
+          <div class="form-actions">
+            <button id="reverse-run" class="primary" type="submit">Look up PTR</button>
+          </div>
+        </form>
+        <p id="reverse-status" class="tool-state" role="status" aria-live="polite" hidden></p>
+        <p id="reverse-error" class="error" role="alert" hidden></p>
+        <div id="reverse-result" class="result-block" hidden>
+          <dl class="facts">
+            <div><dt>Address</dt><dd id="reverse-ip-value">Not available</dd></div>
+            <div><dt>PTR query</dt><dd id="reverse-query">Not available</dd></div>
+            <div><dt>Provider</dt><dd id="reverse-provider">Not available</dd></div>
+            <div><dt>Response</dt><dd id="reverse-rcode">Not available</dd></div>
+          </dl>
+          <ul id="reverse-records" class="record-list"></ul>
+          <p id="reverse-no-records" class="hint" hidden>No PTR records were returned.</p>
+        </div>
+      </section>
+
+      <section id="tool-rdap" class="tool-panel panel" data-tool-panel="rdap" aria-labelledby="rdap-title" hidden>
+        <div class="section-head">
+          <div>
+            <h2 id="rdap-title">WHOIS / RDAP</h2>
+            <p class="hint">Read network registration data over RDAP, not port-43 WHOIS.</p>
+          </div>
+          <button id="rdap-copy" type="button" disabled>Copy result</button>
+        </div>
+        <details class="usage">
+          <summary>How to use</summary>
+          <p>Enter an IPv4 or IPv6 address. RDAP.org routes the request to the responsible regional registry. Missing registration fields are shown as “Not available” rather than inferred.</p>
+        </details>
+        <form id="rdap-form" class="form-grid" novalidate>
+          <label for="rdap-ip">IP address</label>
+          <input id="rdap-ip" type="text" autocomplete="off" spellcheck="false" placeholder="8.8.8.8" />
+          <div class="form-actions">
+            <button id="rdap-run" class="primary" type="submit">Look up RDAP</button>
+          </div>
+        </form>
+        <p id="rdap-status" class="tool-state" role="status" aria-live="polite" hidden></p>
+        <p id="rdap-error" class="error" role="alert" hidden></p>
+        <dl id="rdap-result" class="facts" hidden>
+          <div><dt>Network</dt><dd id="rdap-name">Not available</dd></div>
+          <div><dt>Handle</dt><dd id="rdap-handle">Not available</dd></div>
+          <div><dt>IP range</dt><dd id="rdap-range">Not available</dd></div>
+          <div><dt>IP version</dt><dd id="rdap-version">Not available</dd></div>
+          <div><dt>Type</dt><dd id="rdap-type">Not available</dd></div>
+          <div><dt>Country</dt><dd id="rdap-country">Not available</dd></div>
+          <div><dt>Registered</dt><dd id="rdap-registered">Not available</dd></div>
+          <div><dt>Last changed</dt><dd id="rdap-changed">Not available</dd></div>
+          <div><dt>Status</dt><dd id="rdap-status-value">Not available</dd></div>
+          <div><dt>Organization</dt><dd id="rdap-org">Not available</dd></div>
+          <div><dt>Abuse contact</dt><dd id="rdap-abuse">Not available</dd></div>
+          <div><dt>ASN</dt><dd id="rdap-asns">Not available</dd></div>
+          <div><dt>CIDRs</dt><dd id="rdap-cidrs">Not available</dd></div>
+          <div><dt>Source</dt><dd id="rdap-source">Not available</dd></div>
+        </dl>
+      </section>
+
+      <section id="tool-endpoint" class="tool-panel panel" data-tool-panel="endpoint" aria-labelledby="endpoint-title" hidden>
+        <div class="section-head">
+          <div>
+            <h2 id="endpoint-title">Endpoint Checker</h2>
+            <p class="hint">Check an HTTPS HTTP endpoint. This is not a TCP port scanner.</p>
+          </div>
+          <button id="endpoint-copy" type="button" disabled>Copy result</button>
+        </div>
+        <details class="usage">
+          <summary>How to use</summary>
+          <p>Enter an HTTPS URL, including an optional port and path. The tool requests a per-origin host permission when needed, then sends a HEAD or GET request and records the status, latency and response metadata. It cannot scan arbitrary TCP ports or bypass CORS without permission.</p>
+        </details>
+        <form id="endpoint-form" class="form-grid" novalidate>
+          <label for="endpoint-url">HTTPS endpoint</label>
+          <input id="endpoint-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://example.com:8443/health" />
+          <label for="endpoint-method">Method</label>
+          <select id="endpoint-method">
+            <option value="HEAD" selected>HEAD</option>
+            <option value="GET">GET</option>
+          </select>
+          <div class="form-actions">
+            <button id="endpoint-run" class="primary" type="submit">Check endpoint</button>
+          </div>
+        </form>
+        <p id="endpoint-status" class="tool-state" role="status" aria-live="polite" hidden></p>
+        <p id="endpoint-error" class="error" role="alert" hidden></p>
+        <div id="endpoint-result" class="result-block" hidden>
+          <dl class="facts">
+            <div><dt>Endpoint</dt><dd id="endpoint-url-value">Not available</dd></div>
+            <div><dt>HTTP status</dt><dd id="endpoint-http">Not available</dd></div>
+            <div><dt>Elapsed</dt><dd id="endpoint-time">Not available</dd></div>
+            <div><dt>Final URL</dt><dd id="endpoint-final">Not available</dd></div>
+            <div><dt>Redirected</dt><dd id="endpoint-redirect">Not available</dd></div>
+            <div><dt>Content type</dt><dd id="endpoint-content-type">Not available</dd></div>
+            <div><dt>Host permission</dt><dd id="endpoint-permission">Not available</dd></div>
+          </dl>
+          <h3>Response headers</h3>
+          <pre id="endpoint-headers" class="headers"></pre>
+          <p id="endpoint-note" class="hint"></p>
+        </div>
+      </section>
+
+      <footer class="foot">
+        <a href="../popup/popup.html" target="_blank" rel="noopener noreferrer">Open popup</a>
+        <span class="hint">Tools send only the values you enter to the listed services. No tool results are stored.</span>
+      </footer>
+    </main>
+
+    <span id="live" class="sr-only" role="status" aria-live="polite"></span>
+    <script type="module" src="network-tools.js"></script>
+  </body>
+</html>

@@ -52,6 +52,7 @@ const els = {
   diagnostics: document.getElementById("diagnostics"),
   privacy: document.getElementById("privacy"),
   history: document.getElementById("history"),
+  tools: document.getElementById("tools"),
   updated: document.getElementById("updated"),
   live: document.getElementById("live")
 };
@@ -379,6 +380,9 @@ els.privacy.addEventListener("click", (event) => {
 });
 els.history.addEventListener("click", (event) => {
   openExtensionPage(event, "history/history.html");
+});
+els.tools.addEventListener("click", (event) => {
+  openExtensionPage(event, "network-tools/network-tools.html");
 });
 
 function stopClock() {

@@ -1,9 +1,9 @@
 {
   "name": "firefox-my-ip",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "private": true,
   "type": "module",
-  "description": "Firefox MV3 extension that shows your public IPv4/IPv6 address, network intelligence, diagnostics, privacy checks, and local IP history.",
+  "description": "Firefox MV3 extension that shows your public IPv4/IPv6 address, network intelligence, diagnostics, privacy checks, local IP history, and network tools.",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "icons": "node tools/gen-icons.mjs",

@@ -22,7 +22,7 @@ test("manifest declares the expected MV3 module background", () => {
   ]);
 });
 
-test("manifest requests no unnecessary permissions", () => {
+test("manifest requests the expected Phase 6 permissions", () => {
   assert.deepEqual(manifest.permissions, ["storage", "alarms"]);
   assert.deepEqual(manifest.host_permissions, [
     "https://api.ipify.org/*",
@@ -31,11 +31,20 @@ test("manifest requests no unnecessary permissions", () => {
     "https://ipwho.is/*",
     "https://api.ipquery.io/*",
     "https://speed.cloudflare.com/*",
-    "https://api.ipapi.is/*"
+    "https://api.ipapi.is/*",
+    "https://cloudflare-dns.com/*",
+    "https://rdap.org/*",
+    "https://rdap.arin.net/*",
+    "https://rdap.db.ripe.net/*",
+    "https://rdap.apnic.net/*",
+    "https://rdap.lacnic.net/*",
+    "https://rdap.afrinic.net/*",
+    "https://rdap.registro.br/*"
   ]);
   assert.deepEqual(manifest.optional_permissions, [
     "https://bash.ws/*",
     "https://*.bash.ws/*",
+    "https://*/*",
     "notifications"
   ]);
 });

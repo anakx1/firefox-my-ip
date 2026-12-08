@@ -1,15 +1,18 @@
 # My IP — Firefox extension
 
 A small Manifest V3 extension that shows your public IP address and a network
-identity dashboard in the toolbar popup, plus dedicated diagnostics, privacy and
-history pages. Diagnostics cover connectivity, HTTP latency and optional speed
-tests. The privacy dashboard covers WebRTC candidate exposure, a limited DNS
-resolver observation, IPv4/IPv6 exposure comparison, VPN/proxy indicators and
-optional IP reputation. Address detection remains independent for IPv4 and IPv6,
-and the dashboard adds provider-sourced location, timezone, ISP, organization and
-ASN details with explicit unavailable and stale states. Local IP history records
-real address changes, preserves ISP/ASN context, and supports optional alarm-based
-monitoring, notifications, retention limits and CSV/JSON export.
+identity dashboard in the toolbar popup, plus dedicated diagnostics, privacy,
+history and network tools pages. Diagnostics cover connectivity, HTTP latency and
+optional speed tests. The privacy dashboard covers WebRTC candidate exposure, a
+limited DNS resolver observation, IPv4/IPv6 exposure comparison, VPN/proxy
+indicators and optional IP reputation. Address detection remains independent for
+IPv4 and IPv6, and the dashboard adds provider-sourced location, timezone, ISP,
+organization and ASN details with explicit unavailable and stale states. Local IP
+history records real address changes, preserves ISP/ASN context, and supports
+optional alarm-based monitoring, notifications, retention limits and CSV/JSON
+export. The network tools page adds arbitrary IP lookup, IPv4 subnet/CIDR math, IP
+classification, DNS-over-HTTPS, reverse DNS, RDAP registration data and HTTPS
+endpoint checks.
 
 ![globe icon](icons/ip-128.png)
 
@@ -43,6 +46,14 @@ monitoring, notifications, retention limits and CSV/JSON export.
   IP addresses, ISP/ASN, timestamps, change status and details. It supports
   search, filters, selected/full CSV and JSON export, selected-record deletion,
   and clearing all history.
+- **Tools** opens a searchable page with eight independent utilities: arbitrary
+  IP lookup, IPv4 subnet calculator, IPv4 CIDR calculator and breakdown, IP
+  validator/classifier, DNS-over-HTTPS lookup, reverse DNS/PTR, WHOIS/RDAP, and an
+  HTTPS endpoint checker. Each tool validates input, shows real results, has
+  loading/error states, usage instructions and a copy action.
+- The Tools page is **stateless**. Tool results are not written to the address
+  cache, intelligence cache, history or storage. The current-IP card reuses the
+  existing `ip:get` message; arbitrary lookups never replace the popup profile.
 - History is **manual by default**. Optional monitoring can run every 5, 15, 30
   or 60 minutes through Firefox alarms. It is opt-in, is best-effort while
   Firefox is suspended or closed, and never uses an in-memory timer.
@@ -69,7 +80,7 @@ monitoring, notifications, retention limits and CSV/JSON export.
 
 No accounts, no tracking, no analytics, no remote assets. Network requests are
 limited to address lookups, the selected intelligence provider, and user-initiated
-diagnostics or privacy checks.
+diagnostics, privacy checks or network tools.
 
 ## Privacy
 
@@ -105,6 +116,14 @@ diagnostics or privacy checks.
 - The DNS test observes resolvers reached by this browser through bash.ws. It is
   not a complete system-wide DNS leak test, and browser DoH, cached answers,
   split DNS, VPN configuration and other applications are outside its scope.
+- Network tools send only the values entered into the active tool: the IP
+  address to IPWhois/IPQuery and RDAP, the DNS name to Cloudflare DoH, or the
+  HTTPS URL to the endpoint origin. Tool results stay in page memory and are
+  never stored or exported automatically.
+- The endpoint checker requests an optional host permission for the exact HTTPS
+  origin entered. No request is made when the permission is denied. It performs
+  HEAD or GET requests only; it does not perform raw TCP scans, SYN probes or
+  port crawling.
 
 ## Architecture
 
@@ -140,6 +159,18 @@ modules/
     notifications.js          event selection, cooldown and notification service
     export.js                 CSV/JSON serialization
     format.js                 history labels, filters and time formatting
+  network-tools/
+    constants.js              tool limits, provider metadata and error codes
+    ip-math.js                IPv4/IPv6 numeric helpers, masks and PTR names
+    classify.js               public/private/loopback/link-local/reserved logic
+    subnet.js                 IPv4 subnet calculation and input validation
+    cidr.js                   CIDR parsing, prefix conversion and breakdown
+    http.js                   timed JSON/endpoint fetch with bounded headers
+    lookup.js                 stateless arbitrary-IP provider + RDAP lookup
+    dns.js                    Cloudflare DoH record and PTR lookup
+    rdap.js                   RDAP routing, normalization and field extraction
+    endpoint.js               HTTPS URL validation and endpoint checks
+    format.js                 plain-text summaries for every tool
   storage/
     cache.js                  address cache schema, freshness, TTL, v1 migration
     intelligence.js           intelligence cache + provider cooldowns
@@ -189,6 +220,10 @@ history/
   history.html                local change timeline and settings
   history.css                 responsive light/dark history styles
   history.js                  history loading, filtering, export, deletion and settings
+network-tools/
+  network-tools.html          searchable utilities page
+  network-tools.css           responsive light/dark tool styles
+  network-tools.js            validation, requests, rendering, copy and permissions
 tools/
   gen-icons.mjs               dependency-free PNG icon generator
   build-xpi.mjs               dependency-free XPI packager with validation
@@ -299,7 +334,51 @@ network request is made just to create a record.
   or JSON. CSV cells are escaped and formula-prefixed fields are neutralized;
   JSON includes schema version, export time, selection and count.
 
+### Network tools
+
+The popup footer links to a searchable tools page. Every tool validates its input
+before making a request, reports loading and error states, shows only values
+returned by the named service, and has a copy action. Tool results are not stored.
+
+- **IP lookup:** accepts any IPv4 or IPv6 address, queries the same IPWhois/IPQuery
+  fallback chain as the popup, and queries RDAP in parallel. It shows country,
+  region, city, ISP, organization, ASN, network range and RDAP registration
+  details. The separate **Check my current IP** action uses the existing
+  `ip:get` message; arbitrary lookups do not change the popup profile or caches.
+- **Subnet calculator (IPv4):** accepts an address with a dotted mask, a prefix,
+  or an embedded CIDR suffix. It shows network and broadcast addresses, first and
+  last usable hosts, total/usable counts, subnet mask and wildcard mask. `/31` is
+  treated as a point-to-point link (RFC 3021) and `/32` as a single host route.
+- **CIDR calculator (IPv4):** validates a CIDR block, clears host bits, converts
+  the prefix to a mask/wildcard, and can enumerate a split to a larger prefix.
+  At most 256 rows are displayed; the total subnet count and truncation state are
+  always shown. IPv6 subnetting is not offered.
+- **IP validator:** validates IPv4/IPv6 syntax and classifies the address as
+  public, private, loopback, link-local or reserved, with a reason and source
+  range. IPv4-mapped IPv6 addresses classify using their embedded IPv4 address.
+- **DNS lookup:** queries Cloudflare DNS-over-HTTPS for A, AAAA, MX, TXT, NS,
+  CNAME, SOA and PTR records. It displays the question, provider, RCODE, records
+  and TTL when supplied. NXDOMAIN, malformed responses and HTTP/rate-limit errors
+  are explicit. DoH results can differ from the system resolver because of caches,
+  split DNS, filtering or resolver policy.
+- **Reverse DNS:** converts a valid IPv4 or IPv6 address to its `in-addr.arpa` or
+  `ip6.arpa` name and queries PTR records through the same DoH provider.
+- **WHOIS/RDAP:** validates the address, routes through `rdap.org`, follows the
+  registry redirect, and displays network name, handle, IP range/CIDRs, version,
+  type, country, registration and change dates, status, organization, abuse
+  contact and ASN values that the registry actually returned. It is RDAP, not
+  port-43 WHOIS.
+- **Endpoint checker:** accepts an absolute HTTPS URL, including an optional port
+  and path, and sends HEAD or GET. It displays the HTTP status, latency, final URL,
+  redirect flag, content type and bounded response headers. A HEAD rejection
+  suggests trying GET. The GET response body is cancelled immediately. This is
+  not a TCP port scanner, and only HTTPS is supported.
+
 ### Message protocol
+
+Phase 6 adds no background messages. The network tools page performs its own
+user-initiated DoH, RDAP and endpoint requests and uses only the existing
+`ip:get` message for the current-address card.
 
 Request:
 
@@ -463,7 +542,7 @@ Requires Node 20+ (tested on Node 24) and Firefox 112+ to load the extension.
 ```sh
 npm test        # node:test suite (unit + integration, no dependencies)
 npm run lint    # web-ext lint (npx web-ext)
-npm run build   # dist/my-ip-1.5.0.xpi
+npm run build   # dist/my-ip-1.6.0.xpi
 npm run icons   # regenerate icons (only if the generator changes)
 ```
 
@@ -501,8 +580,18 @@ The test suite covers:
 - notification event selection, cooldowns, permission denial and payloads
 - CSV/JSON export escaping, selection metadata and stable filenames
 - history page structure, controls, IDs, local assets and no inline scripts
+- IPv4/IPv6 math, mask continuity, CIDR ranges, PTR names and classification
+- subnet `/0`, `/31`, `/32`, boundary counts and input conflicts
+- CIDR prefix conversion, breakdown rows, target-prefix validation and truncation
+- DoH names, URLs, record/TTL normalization, NXDOMAIN and malformed responses
+- RDAP normalization, registry redirects, missing fields, 404 and rate limits
+- HTTPS endpoint validation, permissions, HEAD/GET, status and header capture
+- HTTP timeouts, cancellation, malformed JSON, oversized bodies and rate limits
+- arbitrary-IP provider fallback, RDAP-only success and total failure
+- network tools page structure, all field IDs, local assets, no inline scripts,
+  search/loading/error/copy controls and packaging
 - manifest integrity (version sync, permissions, referenced files, no inline
-  scripts) and diagnostics/privacy/history packaging
+  scripts) and diagnostics/privacy/history/network-tools packaging
 
 ### Manual Firefox checks
 
@@ -583,6 +672,43 @@ These need a real browser and are not run in Termux:
 32. Simulate a storage failure (for example, block extension storage or use a
     constrained quota) and confirm the page reports a storage warning while
     still showing any available records and the live IP dashboard still works.
+33. Open **Tools** from the popup footer. Confirm the page opens in a new tab,
+    search filters the tool tabs, clearing search restores them, and every tool
+    has **How to use**, loading, error and copy states.
+34. In **IP lookup**, click **Check my current IP** and confirm the current IPv4
+    and IPv6 values are shown separately. Use each available address button and
+    confirm the lookup marks whether it matches the current connection.
+35. Look up `8.8.8.8` and `2001:4860:4860::8888`. Confirm location, ISP/ASN,
+    network range, RDAP organization/registration fields and copy output. Confirm
+    missing fields say **Not available** and the popup profile is unchanged.
+36. In **Subnet calculator**, test `192.168.1.10` with `255.255.255.0`,
+    `192.168.1.10/24`, `/31`, `/32`, `/0`, an invalid mask and conflicting CIDR
+    and mask inputs. Confirm the arithmetic, notes and validation errors.
+37. In **CIDR calculator**, test `10.20.30.40/22`, convert the prefix to mask and
+    wildcard, split `10.0.0.0/8` to `/10`, and split `0.0.0.0/0` to `/32`.
+    Confirm only 256 rows are shown and the truncation note appears.
+38. In **IP validator**, test public, private, loopback, link-local and reserved
+    IPv4 and IPv6 addresses, including `::ffff:192.168.1.1`. Confirm invalid input
+    is rejected without a classification.
+39. In **DNS lookup**, test A, AAAA, MX, TXT, NS, CNAME, SOA and PTR for real
+    names. Confirm the query, provider, records and TTLs are shown. Test an
+    NXDOMAIN name and an invalid name; confirm the errors are explicit.
+40. In **Reverse DNS**, test `8.8.8.8`, an IPv6 address and an address without a
+    PTR record. Confirm the generated PTR name and no-record state are correct.
+41. In **WHOIS/RDAP**, test `8.8.8.8`, `1.1.1.1`, `193.0.0.1` and
+    `200.160.2.3`. Confirm registry routing, range, organization, dates, status,
+    CIDRs and copy output. Confirm an address without registration data reports a
+    not-found error, not fabricated fields.
+42. In **Endpoint checker**, test `https://example.com`, an endpoint with a
+    non-default port and path, a 404 endpoint and a HEAD-rejecting endpoint.
+    Confirm the host-permission prompt names only the entered origin, status,
+    latency, final URL and headers are shown, and GET is suggested when needed.
+43. Deny the endpoint host permission and confirm no request is made. Confirm
+    `http://` input is rejected and the page states that this is not a TCP port
+    scanner.
+44. In Firefox's Network panel, confirm tool requests go only to the listed
+    services/endpoint; confirm tool results do not appear in storage or history.
+    Test copy success and clipboard denial for at least one tool.
 
 ## Install and distribution
 
@@ -609,14 +735,21 @@ auto-reloading during development.
 | `https://api.ipquery.io/*` | fallback intelligence and privacy risk lookup |
 | `https://api.ipapi.is/*` | optional keyed privacy reputation lookup |
 | `https://speed.cloudflare.com/*` | endpoint availability, HTTP latency, optional download/upload tests |
+| `https://cloudflare-dns.com/*` | user-initiated DNS-over-HTTPS and reverse DNS lookups |
+| `https://rdap.org/*` | RDAP bootstrap routing for user-initiated registration lookups |
+| `https://rdap.arin.net/*`, `https://rdap.db.ripe.net/*`, `https://rdap.apnic.net/*`, `https://rdap.lacnic.net/*`, `https://rdap.afrinic.net/*`, `https://rdap.registro.br/*` | RDAP registry redirects |
 | `https://bash.ws/*`, `https://*.bash.ws/*` | optional, user-granted DNS resolver observation |
+| `https://*/*` (optional) | endpoint checker; only the exact HTTPS origin entered is requested |
 
 No clipboard or `tabs` permission is required: the popup copies in response to
-a click and opens diagnostics/privacy/history with `tabs.create` for URLs inside
-the extension. The bash.ws host permission and `notifications` are optional and
-requested from the user when their features are enabled. WebRTC STUN traffic
-uses the browser's built-in STUN client and needs no host permission. Firefox
-does not allow `alarms` to be optional, so it is a required permission.
+a click and opens diagnostics/privacy/history/tools with `tabs.create` for URLs
+inside the extension. The bash.ws host permission and `notifications` are
+optional and requested from the user when their features are enabled. The
+endpoint checker uses the Firefox 112-compatible optional `https://*/*` host
+declaration, but the page requests only the origin entered; access is not
+granted until the user approves that request. WebRTC STUN traffic uses the
+browser's built-in STUN client and needs no host permission. Firefox does not
+allow `alarms` to be optional, so it is a required permission.
 
 ## Limits and notes
 
@@ -659,4 +792,25 @@ does not allow `alarms` to be optional, so it is a required permission.
 - Notifications are best-effort and permission-dependent. A 10-minute cooldown
   and per-record signature suppress repeated alerts; this may also suppress a
   genuinely rapid sequence of changes.
+- Subnet and CIDR breakdown are IPv4-only. IPv6 is supported by the validator,
+  reverse DNS and lookup tools but not by IPv4 subnet arithmetic.
+- DNS results come from Cloudflare DoH and are not a system resolver query. They
+  can differ because of caches, split DNS, DoH policy, filtering and resolver
+  location. TXT/SOA data is displayed as returned by the service. DNS names must
+  be ASCII; use punycode for internationalized names.
+- RDAP availability and field completeness depend on the responsible registry.
+  `rdap.org` routes to that registry, and the extension does not infer missing
+  organization, registration, status or ASN fields. Some registries may rate-limit
+  or block automated requests.
+- The endpoint checker performs HTTPS HEAD/GET requests only. It cannot scan
+  arbitrary TCP ports, run raw sockets, send SYN packets or prove that a service is
+  safe. HTTPS-only means plain HTTP endpoints cannot be tested. Redirects are
+  followed, the GET body is cancelled after headers, and response headers are
+  bounded for display.
+- Endpoint requests require the optional host permission for the entered origin.
+  A denied permission prevents the request. A granted permission allows the
+  extension to inspect the HTTP response even when the endpoint does not send
+  CORS headers; this does not remove the server's own authorization rules.
+- Network tool requests and results are ephemeral. They are not stored in
+  `storage.local`, added to history, or included in any diagnostic/privacy report.
 - No runtime dependencies and no build dependencies.
