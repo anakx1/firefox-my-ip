@@ -1,13 +1,15 @@
 # My IP — Firefox extension
 
 A small Manifest V3 extension that shows your public IP address and a network
-identity dashboard in the toolbar popup, plus dedicated diagnostics and privacy
-dashboard pages. Diagnostics cover connectivity, HTTP latency and optional speed
+identity dashboard in the toolbar popup, plus dedicated diagnostics, privacy and
+history pages. Diagnostics cover connectivity, HTTP latency and optional speed
 tests. The privacy dashboard covers WebRTC candidate exposure, a limited DNS
 resolver observation, IPv4/IPv6 exposure comparison, VPN/proxy indicators and
 optional IP reputation. Address detection remains independent for IPv4 and IPv6,
 and the dashboard adds provider-sourced location, timezone, ISP, organization and
-ASN details with explicit unavailable and stale states.
+ASN details with explicit unavailable and stale states. Local IP history records
+real address changes, preserves ISP/ASN context, and supports optional alarm-based
+monitoring, notifications, retention limits and CSV/JSON export.
 
 ![globe icon](icons/ip-128.png)
 
@@ -37,6 +39,17 @@ ASN details with explicit unavailable and stale states.
   indicators, an explicit saved-IP baseline, and optional IP reputation. Each
   check reports Passed, Warning, Failed, Not tested, or Inconclusive. No
   aggregate security score is calculated.
+- **History** opens a local timeline of real observations: current and previous
+  IP addresses, ISP/ASN, timestamps, change status and details. It supports
+  search, filters, selected/full CSV and JSON export, selected-record deletion,
+  and clearing all history.
+- History is **manual by default**. Optional monitoring can run every 5, 15, 30
+  or 60 minutes through Firefox alarms. It is opt-in, is best-effort while
+  Firefox is suspended or closed, and never uses an in-memory timer.
+- Optional notifications cover IP changes, IPv4 becoming unavailable, IPv6
+  becoming available, and ISP changes. They are off by default, requested only
+  when enabled, combined per observation, deduplicated, and rate-limited to
+  avoid notification spam.
 - **Refresh** bypasses the address and intelligence result caches. Provider
   rate-limit cooldowns are still respected.
 - Address results are cached for **60 seconds** and failures retry after
@@ -44,6 +57,9 @@ ASN details with explicit unavailable and stale states.
   intelligence attempts for **5 minutes**, and a rate-limited provider is
   cooled down using `Retry-After` (default **15 minutes**, capped at
   **24 hours**).
+- History is stored locally with a default cap of **500 records** and **90 days**
+  of retention. Both limits are configurable. Only successful, non-stale
+  observations are recorded; unchanged values do not create duplicate rows.
 - If a refresh fails, the last known addresses and intelligence stay visible but
   are clearly labelled **last known**. They are never presented as fresh.
 - Partial failures are explicit: one address family failing does not hide the
@@ -65,6 +81,13 @@ diagnostics or privacy checks.
 - The primary request asks IPWhois only for the fields shown in the dashboard.
 - Results are stored locally in `browser.storage.local` and are not uploaded by
   the extension.
+- IP history is local-only. It stores addresses, ISP/ASN, timestamps and change
+  metadata in `storage.local`; it does not record browsing activity and is never
+  sent anywhere. History exports are generated in the page and downloaded only
+  when the user requests them.
+- Notifications use Firefox's local notification API and contain only the
+  address/ISP change details shown in the history page. Notification permission
+  is optional and requested only when the user enables notifications.
 - No browsing history is collected, and no analytics or telemetry are used.
 - IPv4 and IPv6 can resolve to different locations or providers. The dashboard
   labels the single address used for the intelligence profile; it does not
@@ -88,9 +111,10 @@ diagnostics or privacy checks.
 ```
 manifest.json                 MV3, module background, minimum Firefox 112
 background/
-  background.js               entry: wires network, caches, providers, manager
+  background.js               entry: wires network, caches, providers, manager, history
   message-handler.js          sender/protocol validation + response envelopes
   request-manager.js          in-flight dedupe, force bypass, address + intelligence
+  history-service.js          history recording, alarms, notifications and settings
 modules/
   ip/
     validation.js             strict IPv4/IPv6, canonical comparison, payloads
@@ -106,6 +130,16 @@ modules/
       index.js                default provider registry
       ipwhois.js              primary provider
       ipquery.js              fallback provider
+  history/
+    constants.js              storage keys, defaults, limits and alarm name
+    changes.js                observation comparison and change statuses
+    schema.js                 strict history/settings/record validation
+    store.js                  serialized local storage, pruning and deletion
+    recorder.js               duplicate prevention and record construction
+    monitoring.js             alarm reconciliation and lifecycle
+    notifications.js          event selection, cooldown and notification service
+    export.js                 CSV/JSON serialization
+    format.js                 history labels, filters and time formatting
   storage/
     cache.js                  address cache schema, freshness, TTL, v1 migration
     intelligence.js           intelligence cache + provider cooldowns
@@ -151,6 +185,10 @@ privacy/
   privacy.html                dedicated privacy dashboard page
   privacy.css                 responsive light/dark dashboard styles
   privacy.js                  controls, optional permission, rendering and export
+history/
+  history.html                local change timeline and settings
+  history.css                 responsive light/dark history styles
+  history.js                  history loading, filtering, export, deletion and settings
 tools/
   gen-icons.mjs               dependency-free PNG icon generator
   build-xpi.mjs               dependency-free XPI packager with validation
@@ -229,6 +267,38 @@ with the existing `ip:get` message and keeps its own results in memory.
   `privacyBaseline` in `storage.local`. It is never updated automatically and is
   cleared only by the user.
 
+### History and monitoring
+
+The popup footer links to a local history page. History records are built from
+the same address and intelligence results used by the dashboard; no separate
+network request is made just to create a record.
+
+- **Recorded fields:** IPv4, IPv6, ISP, ASN, observation timestamp, change
+  status, structured per-field changes and a readable summary.
+- **Recording rules:** only successful, non-stale results with at least one valid
+  address are recorded. The first result is marked initial. Unchanged results do
+  not create duplicate rows. A result older than the newest row is ignored, so a
+  cached popup response cannot rewind the timeline.
+- **Provider failures:** a missing ISP/ASN is never interpreted as a removal.
+  The last known history row remains the comparison baseline; a value becoming
+  known is recorded as `added`, not as an ISP change notification.
+- **Change detection:** IPv4-only, IPv6-only, simultaneous IPv4+IPv6, ISP, ASN
+  and multiple-field changes are distinguished. `deriveChangeStatus` is a pure
+  function and is covered separately from storage.
+- **Monitoring:** manual by default. The 5/15/30/60 minute modes create one
+  stable `my-ip-monitor` alarm with both `delayInMinutes` and `periodInMinutes`.
+  The background reconciles the alarm on startup/install, settings changes and
+  event-page wakeups. There is no `setInterval` fallback.
+- **Notifications:** opt-in and permission-gated. One observation produces at
+  most one notification containing all applicable events. Initial observations
+  are silent; a stored record signature and 10-minute cooldown suppress repeats.
+- **Retention:** default 500 records / 90 days. The store prunes by age and count
+  on append, settings changes and initialization. Two thousand records is the
+  hard safety cap. Manual delete and clear are separate from settings.
+- **Export:** selected records or the complete history can be downloaded as CSV
+  or JSON. CSV cells are escaped and formula-prefixed fields are neutralized;
+  JSON includes schema version, export time, selection and count.
+
 ### Message protocol
 
 Request:
@@ -237,15 +307,26 @@ Request:
 { type: "ip:get", payload: { force: false } }
 ```
 
+History requests:
+
+```js
+{ type: "history:list" }
+{ type: "history:clear" }
+{ type: "history:delete", payload: { ids: ["hist-..."] } }
+{ type: "history:settings:get" }
+{ type: "history:settings:set", payload: { settings: HistorySettings } }
+```
+
 Success / failure envelopes:
 
 ```js
-{ ok: true, data: IpResult, meta: { cached, requestId, durationMs, protocolVersion } }
+{ ok: true, data: IpResult | HistoryList, meta: { cached, requestId, durationMs, protocolVersion } }
 { ok: false, error: { code, message } }
 ```
 
-`protocolVersion` is now **2**. Version 2 adds an `intelligence` object to
-`IpResult`; the existing address fields and `ip:get` request are unchanged.
+`protocolVersion` is now **3**. Version 3 adds the history message types and
+`meta.history` on `ip:get` responses. Version 2 added the `intelligence` object
+to `IpResult`; the address fields and basic `ip:get` request are unchanged.
 
 ```js
 intelligence: {
@@ -269,6 +350,31 @@ intelligence: {
 means the values came from the last successful lookup after a failed refresh.
 `errors` keeps independent provider failures even when a fallback succeeded.
 
+`history:list` data:
+
+```js
+{
+  records: [
+    {
+      id, recordedAt, ipv4, ipv6, isp, asn,
+      initial, changes: { ipv4, ipv6, isp, asn },
+      changeStatus, changeSummary: []
+    }
+  ],
+  settings: HistorySettings,
+  monitoringSupported: true,
+  initialized: true,
+  error: null
+}
+```
+
+`changeStatus` is one of `initial`, `ipv4_changed`, `ipv6_changed`,
+`ip_both_changed`, `ipv4_unavailable`, `ipv6_unavailable`, `ipv6_available`,
+`isp_changed`, `asn_changed`, `multiple_changes` or `unchanged`. `changes`
+values for IP fields are `unchanged`, `added`, `removed` or `changed`; provider
+fields are `unchanged`, `added` or `changed`. A provider value becoming known is
+recorded but is not an ISP-change notification.
+
 Codes: `TIMEOUT`, `NETWORK`, `HTTP_ERROR`, `RATE_LIMIT`, `INVALID_RESPONSE`,
 `INVALID_IP`, `STORAGE_ERROR`, `UNKNOWN_MESSAGE`, `INVALID_MESSAGE`,
 `INTERNAL`.
@@ -281,6 +387,8 @@ Rules:
 - `force: true` bypasses both result caches; simultaneous requests share one
   in-flight lookup, so a burst of popups still produces at most one request per
   address family and one intelligence profile.
+- History writes are serialized around comparison and storage, so concurrent
+  popup/alarm checks cannot create duplicate initial rows.
 - No fields are merged between providers, so every displayed value has a single
   attribution.
 
@@ -295,7 +403,41 @@ Rules:
 | `ipIntel` | latest intelligence attempt + last successful intelligence |
 | `intelProviderCooldowns` | provider id → cooldown expiry timestamp |
 | `settings` | **reserved** for future network/user preferences; not written yet |
-| `ipHistory` | **reserved** for future IP history; not written yet |
+| `ipHistory` | local history records + notification dedupe/cooldown state |
+| `historySettings` | monitoring, notifications and retention preferences |
+
+History settings:
+
+```js
+{
+  schemaVersion: 1,
+  monitoring: "manual" | "5" | "15" | "30" | "60",
+  notifications: {
+    enabled: false,
+    ipChanged: true,
+    ipv4Unavailable: true,
+    ipv6BecameAvailable: true,
+    ispChanged: true
+  },
+  retention: { maxRecords: 500, maxAgeDays: 90 },
+  updatedAt: 1700000000000
+}
+```
+
+History:
+
+- only successful, non-stale observations are stored;
+- the first observation is marked `initial` and never notifies;
+- unchanged IPv4, IPv6, ISP and ASN values do not create a row;
+- a provider failure does not look like an ISP/ASN removal;
+- records are sorted newest first, capped at 2,000 absolute maximum, and pruned
+  on append, settings changes and background initialization;
+- default retention is 500 records / 90 days; the UI allows 1–2,000 records and
+  1–3,650 days;
+- deletion and clearing are local and do not change the retention settings;
+- storage failures are reported to the page and never prevent an IP result from
+  being displayed.
+
 
 Address cache:
 
@@ -321,7 +463,7 @@ Requires Node 20+ (tested on Node 24) and Firefox 112+ to load the extension.
 ```sh
 npm test        # node:test suite (unit + integration, no dependencies)
 npm run lint    # web-ext lint (npx web-ext)
-npm run build   # dist/my-ip-1.4.0.xpi
+npm run build   # dist/my-ip-1.5.0.xpi
 npm run icons   # regenerate icons (only if the generator changes)
 ```
 
@@ -354,8 +496,13 @@ The test suite covers:
 - privacy runner offline, cancellation, incomplete and provider-failure paths
 - privacy status labels, no aggregate score, report content and no key leakage
 - privacy page structure, controls, disclosures and no inline scripts
+- history schema validation, duplicate prevention, retention and storage failures
+- alarm reconciliation, monitoring lifecycle and manual/interval modes
+- notification event selection, cooldowns, permission denial and payloads
+- CSV/JSON export escaping, selection metadata and stable filenames
+- history page structure, controls, IDs, local assets and no inline scripts
 - manifest integrity (version sync, permissions, referenced files, no inline
-  scripts) and diagnostics/privacy packaging
+  scripts) and diagnostics/privacy/history packaging
 
 ### Manual Firefox checks
 
@@ -414,6 +561,28 @@ These need a real browser and are not run in Termux:
     other checks remain visible and the affected result is **Inconclusive**.
 25. Export the privacy report and confirm statuses, provider attribution,
     timestamps, limitations and **No security score is calculated**.
+26. Open **History** from the popup footer. Confirm the current record, previous
+    addresses, ISP/ASN and timestamps are shown. Click **Check now** twice
+    without changing networks and confirm no duplicate row is added.
+27. Change networks or use a VPN endpoint, click **Check now**, and confirm the
+    new row has the correct change status and details. Test search and each
+    filter, including ISP/ASN/IPv4/IPv6 changes.
+28. Select one or more rows and export selected CSV/JSON; then export the full
+    history. Confirm real values, timestamps, change summaries and record IDs,
+    and that no key or unrelated browsing data appears.
+29. Set monitoring to 5 minutes and confirm the settings show an alarm-backed
+    interval. Reload or reopen the extension and confirm the alarm is
+    reconciled. In manual mode confirm the alarm is removed.
+30. Enable notifications, grant the optional permission, and trigger an IP or
+    ISP change. Confirm one combined notification appears. Repeat quickly and
+    confirm the cooldown suppresses spam; disable notifications and confirm no
+    further alerts.
+31. Set a low record cap and short retention, then confirm old records are
+    pruned without breaking the page. Delete selected records and clear all
+    history; confirm settings and monitoring remain unchanged.
+32. Simulate a storage failure (for example, block extension storage or use a
+    constrained quota) and confirm the page reports a storage warning while
+    still showing any available records and the live IP dashboard still works.
 
 ## Install and distribution
 
@@ -430,7 +599,9 @@ auto-reloading during development.
 
 | Permission | Why |
 | --- | --- |
-| `storage` | cache addresses and intelligence locally |
+| `storage` | cache addresses/intelligence and store local IP history/settings |
+| `alarms` | opt-in 5/15/30/60 minute monitoring; no in-memory timer |
+| `notifications` (optional) | user-enabled IP/ISP change notifications |
 | `https://api.ipify.org/*` | IPv4 lookup and IPv4 connectivity probe |
 | `https://api64.ipify.org/*` | IPv6 lookup and dual-stack connectivity probe |
 | `https://api6.ipify.org/*` | IPv6-only connectivity probe |
@@ -441,10 +612,11 @@ auto-reloading during development.
 | `https://bash.ws/*`, `https://*.bash.ws/*` | optional, user-granted DNS resolver observation |
 
 No clipboard or `tabs` permission is required: the popup copies in response to
-a click and opens diagnostics/privacy with `tabs.create` for URLs inside the
-extension. The bash.ws host permission is optional and requested from the user
-when the DNS check runs. WebRTC STUN traffic uses the browser's built-in STUN
-client and needs no host permission.
+a click and opens diagnostics/privacy/history with `tabs.create` for URLs inside
+the extension. The bash.ws host permission and `notifications` are optional and
+requested from the user when their features are enabled. WebRTC STUN traffic
+uses the browser's built-in STUN client and needs no host permission. Firefox
+does not allow `alarms` to be optional, so it is a required permission.
 
 ## Limits and notes
 
@@ -478,4 +650,13 @@ client and needs no host permission.
   self-hosted VPNs, shared addresses and carrier-grade NAT.
 - The saved baseline compares public addresses only. A changed address can be
   normal on mobile or dynamic networks and is not proof of VPN use.
+- IP history is a local observation log, not a complete network audit. It only
+  stores checks that actually ran through this extension, so gaps are expected
+  in manual mode or while Firefox is closed/suspended.
+- Monitoring uses `browser.alarms`; Firefox may delay or skip an alarm when the
+  browser is closed, sleeping or under load. A missed check is not backfilled or
+  invented. Files are not downloaded until the user clicks an export button.
+- Notifications are best-effort and permission-dependent. A 10-minute cooldown
+  and per-record signature suppress repeated alerts; this may also suppress a
+  genuinely rapid sequence of changes.
 - No runtime dependencies and no build dependencies.

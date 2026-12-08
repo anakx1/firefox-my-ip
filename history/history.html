@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>My IP History</title>
+    <link rel="stylesheet" href="history.css" />
+  </head>
+  <body>
+    <main class="page">
+      <header class="head">
+        <div>
+          <p class="eyebrow">My IP</p>
+          <h1>IP History</h1>
+          <p class="subtitle">Local network changes and optional monitoring</p>
+        </div>
+        <span id="status" class="status" role="status" aria-live="polite" data-state="loading">Loading…</span>
+      </header>
+
+      <p id="storage-notice" class="notice" role="status" aria-live="polite" hidden></p>
+
+      <section class="card" aria-labelledby="current-title">
+        <div class="section-head">
+          <div>
+            <h2 id="current-title">Current IP</h2>
+            <p class="muted">The newest successfully recorded observation.</p>
+          </div>
+          <button id="check-now" class="button primary" type="button">Check now</button>
+        </div>
+        <dl class="facts">
+          <div><dt>IPv4</dt><dd id="current-ipv4">Not available</dd></div>
+          <div><dt>IPv6</dt><dd id="current-ipv6">Not available</dd></div>
+          <div><dt>ISP</dt><dd id="current-isp">Not available</dd></div>
+          <div><dt>ASN</dt><dd id="current-asn">Not available</dd></div>
+          <div><dt>Recorded</dt><dd id="current-time">Not available</dd></div>
+        </dl>
+        <div class="previous">
+          <h3>Previous IPs</h3>
+          <ul id="previous-ips" class="plain-list"><li class="empty">No previous addresses.</li></ul>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="monitoring-title">
+        <div class="section-head">
+          <div>
+            <h2 id="monitoring-title">Monitoring &amp; notifications</h2>
+            <p class="muted">Automatic checks are opt-in. History stays in this browser.</p>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <label for="monitoring">Monitoring interval</label>
+          <select id="monitoring">
+            <option value="manual">Manual only</option>
+            <option value="5">Every 5 minutes</option>
+            <option value="15">Every 15 minutes</option>
+            <option value="30">Every 30 minutes</option>
+            <option value="60">Every 1 hour</option>
+          </select>
+
+          <label class="check-row full" for="notifications-enabled">
+            <input id="notifications-enabled" type="checkbox" />
+            <span>Enable optional notifications</span>
+          </label>
+
+          <label class="check-row" for="notify-ip-changed">
+            <input id="notify-ip-changed" type="checkbox" />
+            <span>IP changed</span>
+          </label>
+          <label class="check-row" for="notify-ipv4-unavailable">
+            <input id="notify-ipv4-unavailable" type="checkbox" />
+            <span>IPv4 unavailable</span>
+          </label>
+          <label class="check-row" for="notify-ipv6-available">
+            <input id="notify-ipv6-available" type="checkbox" />
+            <span>IPv6 became available</span>
+          </label>
+          <label class="check-row" for="notify-isp-changed">
+            <input id="notify-isp-changed" type="checkbox" />
+            <span>ISP changed</span>
+          </label>
+
+          <label for="max-records">Maximum records</label>
+          <input id="max-records" type="number" min="1" max="2000" step="1" value="500" />
+
+          <label for="max-age-days">Retention (days)</label>
+          <input id="max-age-days" type="number" min="1" max="3650" step="1" value="90" />
+        </div>
+
+        <p class="hint">
+          Notification permission is requested only when you enable notifications. Monitoring uses
+          Firefox alarms and may pause while Firefox is closed or suspended.
+        </p>
+        <p id="settings-status" class="status-text" role="status" aria-live="polite"></p>
+        <button id="save-settings" class="button" type="button">Save settings</button>
+      </section>
+
+      <section class="card" aria-labelledby="history-title">
+        <div class="section-head">
+          <div>
+            <h2 id="history-title">Recorded changes</h2>
+            <p id="history-count" class="muted">0 records</p>
+          </div>
+          <div class="history-actions">
+            <button id="delete-selected" class="button danger" type="button" disabled>Delete selected</button>
+            <button id="clear-history" class="button danger" type="button">Clear history</button>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <label class="search-label" for="history-search">Search</label>
+          <input id="history-search" type="search" placeholder="IP, ISP, ASN, or change" />
+          <label class="filter-label" for="history-filter">Filter</label>
+          <select id="history-filter">
+            <option value="all">All changes</option>
+            <option value="ip">IP changes</option>
+            <option value="ipv4">IPv4 changes</option>
+            <option value="ipv6">IPv6 changes</option>
+            <option value="isp">ISP changes</option>
+            <option value="asn">ASN changes</option>
+            <option value="initial">Initial observation</option>
+            <option value="multiple">Multiple changes</option>
+          </select>
+        </div>
+
+        <div class="export-row">
+          <label class="check-row" for="select-all">
+            <input id="select-all" type="checkbox" />
+            <span>Select visible</span>
+          </label>
+          <button id="export-selected-csv" class="button" type="button" disabled>Export selected CSV</button>
+          <button id="export-selected-json" class="button" type="button" disabled>Export selected JSON</button>
+          <button id="export-all-csv" class="button" type="button" disabled>Export all CSV</button>
+          <button id="export-all-json" class="button" type="button" disabled>Export all JSON</button>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Select</th>
+                <th scope="col">Recorded</th>
+                <th scope="col">IPv4</th>
+                <th scope="col">IPv6</th>
+                <th scope="col">ISP</th>
+                <th scope="col">ASN</th>
+                <th scope="col">Change</th>
+                <th scope="col">Details</th>
+              </tr>
+            </thead>
+            <tbody id="history-body"></tbody>
+          </table>
+          <p id="history-empty" class="empty-state">No history yet. Use Check now to record the first observation.</p>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="notes-title">
+        <h2 id="notes-title">History notes</h2>
+        <ul class="notes">
+          <li>History is stored locally in <code>browser.storage.local</code> and is never uploaded.</li>
+          <li>Only successful, non-stale observations are recorded. Unchanged values do not create duplicate rows.</li>
+          <li>ISP and ASN come from the intelligence provider for the primary address and may be unavailable temporarily.</li>
+          <li>Monitoring is best-effort. Firefox may suspend or stop the background page while the browser is closed.</li>
+          <li>Notifications are optional and can be disabled at any time. No security score is calculated.</li>
+        </ul>
+        <p id="updated" class="muted">Not loaded.</p>
+      </section>
+    </main>
+
+    <span id="live" class="sr-only" role="status" aria-live="polite"></span>
+    <script type="module" src="history.js"></script>
+  </body>
+</html>

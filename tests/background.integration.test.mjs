@@ -89,7 +89,7 @@ test("background entry handles addresses, intelligence, cache, force and stale r
   assert.equal(first.data.status, "ok");
   assert.equal(first.data.stale, false);
   assert.equal(first.meta.cached, false);
-  assert.equal(first.meta.protocolVersion, 2);
+  assert.equal(first.meta.protocolVersion, 3);
   assert.equal(first.data.intelligence.status, "ok");
   assert.equal(first.data.intelligence.provider.id, "ipwhois");
   assert.equal(first.data.intelligence.data.country, "Australia");
@@ -107,6 +107,14 @@ test("background entry handles addresses, intelligence, cache, force and stale r
   assert.equal(forced.meta.cached, false);
   assert.equal(forced.data.intelligence.cached, false);
   assert.equal(calls.length, 6);
+
+  const history = await listener({ type: "history:list" }, sender);
+  assert.equal(history.ok, true);
+  assert.equal(history.meta.protocolVersion, 3);
+  assert.equal(history.data.records.length, 1);
+  assert.equal(history.data.records[0].ipv4, "203.0.113.7");
+  assert.equal(history.data.records[0].isp, "Cloudflare, Inc.");
+  assert.equal(history.data.settings.monitoring, "manual");
 
   const unknown = await listener({ type: "ip:get2" }, sender);
   assert.equal(unknown.ok, false);

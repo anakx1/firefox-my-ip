@@ -51,6 +51,7 @@ const els = {
   copyReport: document.getElementById("copy-report"),
   diagnostics: document.getElementById("diagnostics"),
   privacy: document.getElementById("privacy"),
+  history: document.getElementById("history"),
   updated: document.getElementById("updated"),
   live: document.getElementById("live")
 };
@@ -375,6 +376,9 @@ els.diagnostics.addEventListener("click", (event) => {
 });
 els.privacy.addEventListener("click", (event) => {
   openExtensionPage(event, "privacy/privacy.html");
+});
+els.history.addEventListener("click", (event) => {
+  openExtensionPage(event, "history/history.html");
 });
 
 function stopClock() {

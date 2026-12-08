@@ -80,8 +80,9 @@ test("the page uses local styles and no remote assets", () => {
 
 test("the build and manifest include the privacy page and optional DNS host", () => {
   assert.match(build, /const ENTRIES = \[[^\]]*"privacy"/);
-  assert.equal(manifest.version, "1.4.0");
+  assert.equal(manifest.version, "1.5.0");
   assert.ok(manifest.host_permissions.includes("https://api.ipapi.is/*"));
   assert.ok(manifest.optional_permissions.includes("https://bash.ws/*"));
   assert.ok(manifest.optional_permissions.includes("https://*.bash.ws/*"));
+  assert.ok(manifest.optional_permissions.includes("notifications"));
 });

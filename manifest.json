@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "My IP",
-  "version": "1.4.0",
-  "description": "Shows your public IP address, network intelligence, diagnostics, and a privacy dashboard.",
+  "version": "1.5.0",
+  "description": "Shows your public IP address, network intelligence, diagnostics, privacy checks, and local IP history.",
   "browser_specific_settings": {
     "gecko": {
       "id": "my-ip@local.example",
@@ -12,7 +12,7 @@
       }
     }
   },
-  "permissions": ["storage"],
+  "permissions": ["storage", "alarms"],
   "host_permissions": [
     "https://api.ipify.org/*",
     "https://api64.ipify.org/*",
@@ -24,7 +24,8 @@
   ],
   "optional_permissions": [
     "https://bash.ws/*",
-    "https://*.bash.ws/*"
+    "https://*.bash.ws/*",
+    "notifications"
   ],
   "background": {
     "type": "module",

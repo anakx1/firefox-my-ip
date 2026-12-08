@@ -23,7 +23,7 @@ test("manifest declares the expected MV3 module background", () => {
 });
 
 test("manifest requests no unnecessary permissions", () => {
-  assert.deepEqual(manifest.permissions, ["storage"]);
+  assert.deepEqual(manifest.permissions, ["storage", "alarms"]);
   assert.deepEqual(manifest.host_permissions, [
     "https://api.ipify.org/*",
     "https://api64.ipify.org/*",
@@ -35,7 +35,8 @@ test("manifest requests no unnecessary permissions", () => {
   ]);
   assert.deepEqual(manifest.optional_permissions, [
     "https://bash.ws/*",
-    "https://*.bash.ws/*"
+    "https://*.bash.ws/*",
+    "notifications"
   ]);
 });
 

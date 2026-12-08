@@ -1,5 +1,6 @@
 "use strict";
 
+import { createHistoryService } from "./history-service.js";
 import { createMessageHandler } from "./message-handler.js";
 import { createRequestManager } from "./request-manager.js";
 import { createIntelligenceEngine } from "../modules/intelligence/engine.js";
@@ -35,9 +36,21 @@ const manager = createRequestManager({
   lookup: ({ now } = {}) => lookupAddresses({ network, now })
 });
 
+const historyService = createHistoryService({
+  area: api.storage.local,
+  getResult: manager.getResult,
+  api,
+  onError: onStorageError
+});
+historyService.install();
+void historyService.init().catch((error) => {
+  console.warn("My IP: history initialization failed", error);
+});
+
 api.runtime.onMessage.addListener(
   createMessageHandler({
-    getResult: manager.getResult,
+    getResult: historyService.getResult,
+    history: historyService,
     runtimeId: api.runtime.id,
     logger: (error) => console.error("My IP: message handling failed", error)
   })
