@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "My IP",
-  "version": "1.6.0",
-  "description": "Shows your public IP address, network intelligence, diagnostics, privacy checks, local IP history, and network tools.",
+  "version": "1.7.0",
+  "description": "Shows your public IP address, network intelligence, diagnostics, privacy checks, local IP history, network tools, and a customizable dashboard with settings.",
   "browser_specific_settings": {
     "gecko": {
       "id": "my-ip@local.example",
@@ -33,6 +33,7 @@
   "optional_permissions": [
     "https://bash.ws/*",
     "https://*.bash.ws/*",
+    "https://dns.google/*",
     "https://*/*",
     "notifications"
   ],

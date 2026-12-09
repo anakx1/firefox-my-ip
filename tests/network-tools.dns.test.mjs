@@ -160,3 +160,65 @@ test("lookupDns and reverse DNS surface service failures without records", async
   const invalidReverse = await lookupReverseDns({ ip: "not-an-ip" });
   assert.equal(invalidReverse.error.code, "INVALID_IP");
 });
+
+test("lookupDns uses the selected DoH provider and reports its attribution", async () => {
+  let seen;
+  const result = await lookupDns({
+    name: "example.com",
+    type: "A",
+    providerId: "google",
+    fetchJson: async (options) => {
+      seen = options;
+      return {
+        ok: true,
+        httpStatus: 200,
+        elapsedMs: 5,
+        data: { Status: 0, Answer: [answer("example.com.", 1, 60, "192.0.2.5")] }
+      };
+    }
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.provider.id, "google-doh");
+  assert.equal(result.provider.name, "Google Public DNS-over-HTTPS");
+  assert.match(seen.url, /^https:\/\/dns\.google\/resolve\?/);
+  assert.equal(seen.headers.accept, "application/dns-json");
+});
+
+test("an explicit DoH URL still works for tests and alternate endpoints", async () => {
+  let seen;
+  const result = await lookupDns({
+    name: "example.com",
+    type: "TXT",
+    baseUrl: "https://dns.example.test/query",
+    fetchJson: async (options) => {
+      seen = options;
+      return {
+        ok: true,
+        httpStatus: 200,
+        elapsedMs: 1,
+        data: { Status: 0, Answer: [answer("example.com.", 16, 30, "hello")] }
+      };
+    }
+  });
+
+  assert.equal(result.ok, true);
+  assert.match(seen.url, /^https:\/\/dns\.example\.test\/query\?/);
+});
+
+test("unknown DNS provider names fall back to the documented default", async () => {
+  let seen;
+  const result = await lookupDns({
+    name: "example.com",
+    type: "A",
+    providerId: "unknown",
+    fetchJson: async (options) => {
+      seen = options;
+      return { ok: true, httpStatus: 200, data: { Status: 0, Answer: [] } };
+    }
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.provider.id, "cloudflare-doh");
+  assert.match(seen.url, /^https:\/\/cloudflare-dns\.com\/dns-query\?/);
+});

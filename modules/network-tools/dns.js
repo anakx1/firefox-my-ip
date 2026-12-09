@@ -8,7 +8,8 @@ import {
   DNS_TYPE_NUMBERS,
   TOOL_ERRORS,
   TOOL_MAX_DNS_RECORDS,
-  TOOL_TIMEOUT_MS
+  TOOL_TIMEOUT_MS,
+  getDnsProvider
 } from "./constants.js";
 import { reverseDnsName } from "./ip-math.js";
 import { fetchJson as defaultFetchJson } from "./http.js";
@@ -129,7 +130,8 @@ export async function lookupDns({
   fetchJson = defaultFetchJson,
   timeoutMs = TOOL_TIMEOUT_MS,
   signal,
-  baseUrl = DNS_DOH_URL,
+  providerId = "cloudflare",
+  baseUrl = null,
   now = Date.now
 } = {}) {
   const normalizedName = normalizeDnsName(name);
@@ -142,7 +144,12 @@ export async function lookupDns({
     return failure(TOOL_ERRORS.INVALID_TYPE, `Choose one of: ${DNS_TYPES.join(", ")}.`);
   }
 
-  const url = dnsQueryUrl({ name: normalizedName, type: normalizedType, baseUrl });
+  const provider = getDnsProvider(providerId);
+  const url = dnsQueryUrl({
+    name: normalizedName,
+    type: normalizedType,
+    baseUrl: baseUrl || provider.baseUrl || DNS_DOH_URL
+  });
   if (!url) {
     return failure(TOOL_ERRORS.INVALID_DOMAIN, "Could not build the DNS query.");
   }
@@ -170,6 +177,7 @@ export async function lookupDns({
   return normalizeDnsResponse(response.data, {
     name: normalizedName,
     type: normalizedType,
+    provider,
     elapsedMs: response.elapsedMs,
     now
   });
@@ -180,7 +188,8 @@ export async function lookupReverseDns({
   fetchJson = defaultFetchJson,
   timeoutMs = TOOL_TIMEOUT_MS,
   signal,
-  baseUrl = DNS_DOH_URL,
+  providerId = "cloudflare",
+  baseUrl = null,
   now = Date.now
 } = {}) {
   const queryName = reverseDnsName(ip);
@@ -194,6 +203,7 @@ export async function lookupReverseDns({
     fetchJson,
     timeoutMs,
     signal,
+    providerId,
     baseUrl,
     now
   });

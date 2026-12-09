@@ -37,33 +37,16 @@ test("the history page exposes current values, previous IPs, search, filters and
   assert.match(html, /Clear history/);
 });
 
-test("the history page exposes monitoring, notification and retention controls", () => {
-  for (const id of [
-    "monitoring",
-    "notifications-enabled",
-    "notify-ip-changed",
-    "notify-ipv4-unavailable",
-    "notify-ipv6-available",
-    "notify-isp-changed",
-    "max-records",
-    "max-age-days",
-    "save-settings"
-  ]) {
-    assert.match(html, new RegExp(`id="${id}"`), id);
-  }
-
-  for (const value of ["manual", "5", "15", "30", "60"]) {
-    assert.match(html, new RegExp(`value="${value}"`), value);
-  }
-
-  assert.match(html, /optional notifications/i);
+test("the history page points monitoring, notification and retention controls to Settings", () => {
+  assert.match(html, /href="\.\.\/settings\/settings\.html"/);
+  assert.match(html, /Monitoring intervals, notifications and retention are managed in Settings/);
   assert.match(html, /storage\.local/);
   assert.match(html, /never uploaded/);
 });
 
 test("every element id referenced by history.js exists", () => {
   const ids = [...js.matchAll(/getElementById\("([^"]+)"\)/g)].map((match) => match[1]);
-  assert.ok(ids.length > 25);
+  assert.ok(ids.length > 20);
 
   for (const id of ids) {
     assert.match(html, new RegExp(`id="${id}"`), id);
@@ -80,9 +63,11 @@ test("the history page keeps MV3's no-inline-script rule and local assets", () =
   assert.doesNotMatch(css, /color-mix\(/);
 });
 
-test("the build and manifest include the history page", () => {
+test("the build and manifest include the history page and shared UI", () => {
   assert.match(build, /const ENTRIES = \[[^\]]*"history"/);
-  assert.equal(manifest.version, "1.6.0");
+  assert.match(build, /const ENTRIES = \[[^\]]*"ui"/);
+  assert.match(build, /const ENTRIES = \[[^\]]*"settings"/);
+  assert.equal(manifest.version, "1.7.0");
   assert.ok(manifest.permissions.includes("alarms"));
   assert.ok(manifest.optional_permissions.includes("notifications"));
 });

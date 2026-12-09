@@ -1,0 +1,30 @@
+.history-settings-grid {
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  align-items: start;
+}
+
+.history-settings-grid .full {
+  grid-column: 1 / -1;
+}
+
+.history-settings-grid .options {
+  margin-top: 0;
+}
+
+.data-actions {
+  gap: 10px;
+}
+
+.data-actions button {
+  flex: 0 1 auto;
+}
+
+.danger-zone .settings-actions {
+  margin-top: 12px;
+}
+
+@media (max-width: 640px) {
+  .data-actions button {
+    flex: 1 1 100%;
+  }
+}

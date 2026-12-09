@@ -14,6 +14,7 @@ import {
 import { buildPrivacyReport, privacyReportFilename } from "../modules/privacy/report.js";
 import { compareBaseline } from "../modules/privacy/indicators.js";
 import { runPrivacyCheck } from "../modules/privacy/runner.js";
+import { savePrivacySummary } from "../modules/settings/activity.js";
 
 const api = globalThis.browser ?? globalThis.chrome;
 
@@ -369,6 +370,11 @@ function render(result) {
   setField(els.updated, result.completedAt ? `Completed ${new Date(result.completedAt).toLocaleString()}` : "Not run");
   els.export.disabled = false;
   announce(`Privacy check complete: ${privacyOverallLabel(result.status)}.`);
+  void savePrivacySummary({
+    area: api?.storage?.local,
+    result,
+    onError: () => announce("The privacy summary could not be saved.")
+  });
 }
 
 function resetView() {

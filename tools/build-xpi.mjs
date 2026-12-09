@@ -17,7 +17,7 @@ if (pkg.version !== manifest.version) {
 
 // Only ship what Firefox needs at runtime. Directories are walked recursively,
 // so new modules under these trees are packaged automatically.
-const ENTRIES = ["manifest.json", "background", "modules", "popup", "diagnostics", "privacy", "history", "network-tools", "icons"];
+const ENTRIES = ["manifest.json", "background", "modules", "ui", "popup", "dashboard", "settings", "diagnostics", "privacy", "history", "network-tools", "icons"];
 
 function requireFile(path, label) {
   if (typeof path !== "string" || !existsSync(join(root, path))) {

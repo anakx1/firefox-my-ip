@@ -7,8 +7,8 @@ import { isValidIPv4, isValidIPv6 } from "../ip/validation.js";
  *
  * Storage layout:
  *   ipCache    active cache entry (this module)
- *   settings   reserved for future network preferences (not written yet)
- *   ipHistory  reserved for future IP history (not written yet)
+ *   settings   versioned UI/provider preferences (modules/settings)
+ *   ipHistory  local history records (modules/history)
  *
  * A cache entry keeps both the latest attempt and the last successful values.
  * That lets the popup show explicit stale data instead of pretending a failed
@@ -21,8 +21,8 @@ export const MAX_CLOCK_SKEW_MS = 5_000;
 
 export const CACHE_KEY = "ipCache";
 export const LEGACY_CACHE_KEY = "lastResult";
-export const SETTINGS_KEY = "settings"; // reserved
-export const HISTORY_KEY = "ipHistory"; // reserved
+export const SETTINGS_KEY = "settings"; // owned by modules/settings/preferences.js
+export const HISTORY_KEY = "ipHistory"; // owned by modules/history/store.js
 
 function isPlainObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);

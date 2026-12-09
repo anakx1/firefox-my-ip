@@ -73,6 +73,31 @@ export const DNS_PROVIDER = Object.freeze({
 
 export const DNS_DOH_URL = "https://cloudflare-dns.com/dns-query";
 
+export const DNS_PROVIDERS = Object.freeze({
+  cloudflare: Object.freeze({
+    ...DNS_PROVIDER,
+    key: "cloudflare",
+    baseUrl: DNS_DOH_URL
+  }),
+  google: Object.freeze({
+    id: "google-doh",
+    key: "google",
+    name: "Google Public DNS-over-HTTPS",
+    homepage: "https://developers.google.com/speed/public-dns/docs/doh",
+    baseUrl: "https://dns.google/resolve"
+  })
+});
+
+export const DNS_PROVIDER_IDS = Object.freeze(Object.keys(DNS_PROVIDERS));
+export const DEFAULT_DNS_PROVIDER_ID = "cloudflare";
+
+export function getDnsProvider(value = DEFAULT_DNS_PROVIDER_ID) {
+  if (value && typeof value === "object" && typeof value.baseUrl === "string") {
+    return value;
+  }
+  return DNS_PROVIDERS[value] ?? DNS_PROVIDERS[DEFAULT_DNS_PROVIDER_ID];
+}
+
 export const RDAP_PROVIDER = Object.freeze({
   id: "rdap-org",
   name: "RDAP.org / regional internet registry",

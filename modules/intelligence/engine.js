@@ -37,7 +37,8 @@ export function createIntelligenceEngine({
   storage,
   providers,
   now = Date.now,
-  timeoutMs = PROVIDER_TIMEOUT_MS
+  timeoutMs = PROVIDER_TIMEOUT_MS,
+  providerFilter = null
 } = {}) {
   if (
     !storage ||
@@ -53,6 +54,9 @@ export function createIntelligenceEngine({
   }
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
     throw new RangeError("timeoutMs must be a positive number");
+  }
+  if (providerFilter !== null && typeof providerFilter !== "function") {
+    throw new TypeError("providerFilter must be a function when provided");
   }
 
   const seen = new Set();
@@ -74,11 +78,40 @@ export function createIntelligenceEngine({
     const kind = classifyIp(ip);
     if (!kind) return createUnavailableIntelligence(null, family);
 
+    let requestedIds = null;
+    if (providerFilter) {
+      try {
+        requestedIds = await providerFilter();
+      } catch {
+        // A preference read failure must not disable intelligence entirely.
+        requestedIds = null;
+      }
+    }
+    const allowed = Array.isArray(requestedIds)
+      ? new Set(requestedIds.filter((id) => typeof id === "string"))
+      : null;
+    const activeRegistry =
+      allowed && allowed.size > 0
+        ? registry.filter((provider) => allowed.has(provider.id))
+        : registry;
+
     const nowMs = now();
     const previous = await storage.readIntel();
     const cooldowns = await storage.readCooldowns();
+    const cachedProviderId = previous?.result?.provider?.id ?? null;
+    const fullRegistry =
+      allowed !== null && registry.every((provider) => allowed.has(provider.id));
+    const cacheIsAllowed =
+      !allowed ||
+      (cachedProviderId !== null ? allowed.has(cachedProviderId) : fullRegistry);
 
-    if (!force && previous && previous.result.ip === ip && isIntelFresh(previous, nowMs)) {
+    if (
+      !force &&
+      cacheIsAllowed &&
+      previous &&
+      previous.result.ip === ip &&
+      isIntelFresh(previous, nowMs)
+    ) {
       const retryAfterMs =
         previous.result.status === "ok"
           ? null
@@ -91,7 +124,7 @@ export function createIntelligenceEngine({
     const errors = [];
     let cooldownsChanged = false;
 
-    for (const provider of registry) {
+    for (const provider of activeRegistry) {
       if ((cooldowns[provider.id] ?? 0) > now()) {
         errors.push({
           provider: provider.id,

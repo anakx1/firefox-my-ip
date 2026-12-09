@@ -1,10 +1,9 @@
 "use strict";
 
-import { copyText } from "../popup/clipboard.js";
 import { isSameIp } from "../modules/ip/validation.js";
 import { createNetwork } from "../modules/utils/network.js";
 import { createDefaultProviders } from "../modules/intelligence/providers/index.js";
-import { TOOL_MAX_RESPONSE_CHARS } from "../modules/network-tools/constants.js";
+import { TOOL_MAX_RESPONSE_CHARS, getDnsProvider } from "../modules/network-tools/constants.js";
 import { classifyAddress } from "../modules/network-tools/classify.js";
 import { calculateSubnet } from "../modules/network-tools/subnet.js";
 import { calculateCidr, breakdownSubnets } from "../modules/network-tools/cidr.js";
@@ -12,6 +11,13 @@ import { lookupIp } from "../modules/network-tools/lookup.js";
 import { lookupDns, lookupReverseDns } from "../modules/network-tools/dns.js";
 import { lookupRdap } from "../modules/network-tools/rdap.js";
 import { parseEndpointInput, checkEndpoint } from "../modules/network-tools/endpoint.js";
+import {
+  intelligenceProviderIds,
+  dnsProviderId
+} from "../modules/settings/preferences.js";
+import { applyStoredAppearance, readPreferencesState, subscribePreferences } from "../modules/settings/store.js";
+import { applyCopyButtonPreference, copyWithPreferences } from "../modules/ui/copy.js";
+import { showToast } from "../ui/toast.js";
 import {
   displayValue,
   formatDate,
@@ -199,6 +205,45 @@ const els = {
 const network = createNetwork({ maxResponseChars: TOOL_MAX_RESPONSE_CHARS });
 const providers = createDefaultProviders({ network });
 
+let preferences = null;
+
+function activeProviders() {
+  const ids = new Set(intelligenceProviderIds(preferences?.intelligenceProvider));
+  const selected = providers.filter((provider) => ids.has(provider.id));
+  return selected.length > 0 ? selected : providers;
+}
+
+async function loadPreferences() {
+  const state = await readPreferencesState();
+  preferences = state.preferences;
+  applyStoredAppearance(preferences);
+  applyCopyButtonPreference(preferences);
+  return preferences;
+}
+
+async function ensureDnsPermission() {
+  const provider = getDnsProvider(dnsProviderId(preferences?.dnsProvider));
+  if (provider.key !== "google" || !api?.permissions?.request) return provider;
+  try {
+    const granted = await api.permissions.request({
+      origins: [new URL(provider.baseUrl).origin + "/*"]
+    });
+    if (!granted) {
+      const error = new Error(
+        "Permission for Google Public DNS was not granted. Choose Cloudflare in Settings or allow the permission."
+      );
+      error.code = "PERMISSION_DENIED";
+      throw error;
+    }
+  } catch (error) {
+    if (error?.code === "PERMISSION_DENIED") throw error;
+    const wrapped = new Error("Google Public DNS permission could not be requested.");
+    wrapped.code = "PERMISSION_DENIED";
+    throw wrapped;
+  }
+  return provider;
+}
+
 let currentIps = { ipv4: null, ipv6: null };
 let lastLookup = null;
 let lastSubnet = null;
@@ -277,7 +322,7 @@ async function copyResult(button, value, label) {
     return;
   }
 
-  const result = await copyText(value);
+  const result = await copyWithPreferences(value, { label, preferences });
   const previous = button.textContent;
   const timerKey = copyTimerKey(button);
   const existing = copyTimers.get(timerKey);
@@ -286,9 +331,11 @@ async function copyResult(button, value, label) {
   if (result.ok) {
     button.textContent = "Copied";
     announce(`${label} copied to clipboard.`);
+    showToast(`${label} copied`, { kind: "success" });
   } else {
     button.textContent = "Copy failed";
     announce(`Could not copy the ${label}. Select the result and copy it manually.`);
+    showToast(`Could not copy the ${label}`, { kind: "error" });
   }
 
   copyTimers.set(timerKey, setTimeout(() => {
@@ -379,7 +426,7 @@ async function runLookup(value) {
   setPageStatus("loading", "Looking up…");
 
   try {
-    const result = await lookupIp({ ip, providers });
+    const result = await lookupIp({ ip, providers: activeProviders() });
     if (!result.ok) {
       showError(els.lookupError, result.error);
       setStatus(els.lookupStatus, "error", "No usable result");
@@ -614,13 +661,22 @@ async function submitDns(event) {
   setResultVisible(els.dnsResult, false);
   els.dnsCopy.disabled = true;
   lastDns = null;
+  let provider;
+  try {
+    provider = await ensureDnsPermission();
+  } catch (error) {
+    showError(els.dnsError, error);
+    setStatus(els.dnsStatus, "error", "DNS permission required");
+    return;
+  }
   setButtonBusy(els.dnsRun, true, "Querying…", "Look up DNS");
-  setStatus(els.dnsStatus, "loading", "Querying Cloudflare DNS-over-HTTPS…");
+  setStatus(els.dnsStatus, "loading", `Querying ${provider.name}…`);
   setPageStatus("loading", "Querying DNS…");
 
   const result = await lookupDns({
     name: els.dnsName.value,
-    type: els.dnsType.value
+    type: els.dnsType.value,
+    providerId: provider.key
   });
 
   if (!result.ok) {
@@ -655,11 +711,22 @@ async function submitReverse(event) {
   setResultVisible(els.reverseResult, false);
   els.reverseCopy.disabled = true;
   lastReverse = null;
+  let provider;
+  try {
+    provider = await ensureDnsPermission();
+  } catch (error) {
+    showError(els.reverseError, error);
+    setStatus(els.reverseStatus, "error", "DNS permission required");
+    return;
+  }
   setButtonBusy(els.reverseRun, true, "Querying…", "Look up PTR");
-  setStatus(els.reverseStatus, "loading", "Looking up the PTR record…");
+  setStatus(els.reverseStatus, "loading", `Looking up the PTR record via ${provider.name}…`);
   setPageStatus("loading", "Querying reverse DNS…");
 
-  const result = await lookupReverseDns({ ip: els.reverseIp.value });
+  const result = await lookupReverseDns({
+    ip: els.reverseIp.value,
+    providerId: provider.key
+  });
   if (!result.ok) {
     showError(els.reverseError, result.error);
     setStatus(els.reverseStatus, "error", "Reverse DNS failed");
@@ -801,14 +868,39 @@ function setupSearch() {
   const tools = [...els.toolNav.querySelectorAll(".tool-tab")];
   const panels = [...document.querySelectorAll("[data-tool-panel]")];
 
-  function selectTool(id, updateLocation = true) {
+  els.toolNav.setAttribute("role", "tablist");
+  els.toolNav.setAttribute("aria-orientation", "horizontal");
+  for (const button of tools) {
+    const id = button.dataset.tool;
+    button.id = `tool-tab-${id}`;
+    button.setAttribute("role", "tab");
+    button.setAttribute("aria-controls", `tool-${id}`);
+    button.setAttribute("aria-selected", "false");
+    button.tabIndex = -1;
+  }
+  for (const panel of panels) {
+    const id = panel.dataset.toolPanel;
+    panel.id = `tool-${id}`;
+    panel.setAttribute("role", "tabpanel");
+    panel.setAttribute("aria-labelledby", `tool-tab-${id}`);
+    const heading = panel.querySelector("h2");
+    if (heading && !heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
+  }
+
+  function selectTool(id, updateLocation = true, focus = false) {
     const button = tools.find((item) => item.dataset.tool === id && !item.hidden);
     if (!button) return;
-    for (const item of tools) item.classList.toggle("is-active", item === button);
+    for (const item of tools) {
+      const active = item === button;
+      item.classList.toggle("is-active", active);
+      item.setAttribute("aria-selected", active ? "true" : "false");
+      item.tabIndex = active ? 0 : -1;
+    }
     for (const panel of panels) panel.hidden = panel.dataset.toolPanel !== id;
     if (updateLocation && globalThis.location) {
       globalThis.history?.replaceState?.(null, "", `#${id}`);
     }
+    if (focus) button.focus();
   }
 
   function applyFilter() {
@@ -841,6 +933,19 @@ function setupSearch() {
     button.addEventListener("click", () => {
       selectTool(button.dataset.tool);
       button.focus();
+    });
+    button.addEventListener("keydown", (event) => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      const visibleTools = tools.filter((item) => !item.hidden);
+      const current = visibleTools.indexOf(button);
+      if (current < 0 || visibleTools.length === 0) return;
+      let next = current;
+      if (event.key === "Home") next = 0;
+      else if (event.key === "End") next = visibleTools.length - 1;
+      else if (event.key === "ArrowRight") next = (current + 1) % visibleTools.length;
+      else if (event.key === "ArrowLeft") next = (current - 1 + visibleTools.length) % visibleTools.length;
+      selectTool(visibleTools[next].dataset.tool, true, true);
     });
   }
 
@@ -915,3 +1020,9 @@ function setupHandlers() {
 
 setupSearch();
 setupHandlers();
+void loadPreferences();
+subscribePreferences((next) => {
+  preferences = next;
+  applyStoredAppearance(next);
+  applyCopyButtonPreference(next);
+});

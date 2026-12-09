@@ -4,9 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>My IP History</title>
+    <script src="../ui/theme-init.js"></script>
     <link rel="stylesheet" href="history.css" />
+    <link rel="stylesheet" href="../ui/tokens.css" />
+    <link rel="stylesheet" href="../ui/base.css" />
   </head>
-  <body>
+  <body data-page="history">
     <main class="page">
       <header class="head">
         <div>
@@ -44,55 +47,13 @@
         <div class="section-head">
           <div>
             <h2 id="monitoring-title">Monitoring &amp; notifications</h2>
-            <p class="muted">Automatic checks are opt-in. History stays in this browser.</p>
+            <p class="muted">
+              Monitoring intervals, notifications and retention are managed in Settings so all
+              preferences live in one place.
+            </p>
           </div>
+          <a class="button" href="../settings/settings.html">Open settings</a>
         </div>
-
-        <div class="form-grid">
-          <label for="monitoring">Monitoring interval</label>
-          <select id="monitoring">
-            <option value="manual">Manual only</option>
-            <option value="5">Every 5 minutes</option>
-            <option value="15">Every 15 minutes</option>
-            <option value="30">Every 30 minutes</option>
-            <option value="60">Every 1 hour</option>
-          </select>
-
-          <label class="check-row full" for="notifications-enabled">
-            <input id="notifications-enabled" type="checkbox" />
-            <span>Enable optional notifications</span>
-          </label>
-
-          <label class="check-row" for="notify-ip-changed">
-            <input id="notify-ip-changed" type="checkbox" />
-            <span>IP changed</span>
-          </label>
-          <label class="check-row" for="notify-ipv4-unavailable">
-            <input id="notify-ipv4-unavailable" type="checkbox" />
-            <span>IPv4 unavailable</span>
-          </label>
-          <label class="check-row" for="notify-ipv6-available">
-            <input id="notify-ipv6-available" type="checkbox" />
-            <span>IPv6 became available</span>
-          </label>
-          <label class="check-row" for="notify-isp-changed">
-            <input id="notify-isp-changed" type="checkbox" />
-            <span>ISP changed</span>
-          </label>
-
-          <label for="max-records">Maximum records</label>
-          <input id="max-records" type="number" min="1" max="2000" step="1" value="500" />
-
-          <label for="max-age-days">Retention (days)</label>
-          <input id="max-age-days" type="number" min="1" max="3650" step="1" value="90" />
-        </div>
-
-        <p class="hint">
-          Notification permission is requested only when you enable notifications. Monitoring uses
-          Firefox alarms and may pause while Firefox is closed or suspended.
-        </p>
-        <p id="settings-status" class="status-text" role="status" aria-live="polite"></p>
-        <button id="save-settings" class="button" type="button">Save settings</button>
       </section>
 
       <section class="card" aria-labelledby="history-title">
@@ -168,6 +129,7 @@
     </main>
 
     <span id="live" class="sr-only" role="status" aria-live="polite"></span>
+    <script type="module" src="../ui/shell.js"></script>
     <script type="module" src="history.js"></script>
   </body>
 </html>

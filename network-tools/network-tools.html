@@ -4,9 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Network Tools — My IP</title>
+    <script src="../ui/theme-init.js"></script>
     <link rel="stylesheet" href="network-tools.css" />
+    <link rel="stylesheet" href="../ui/tokens.css" />
+    <link rel="stylesheet" href="../ui/base.css" />
   </head>
-  <body>
+  <body data-page="tools">
     <main class="page">
       <header class="page-head">
         <div>
@@ -43,7 +46,7 @@
             <h2 id="lookup-title">IP Lookup</h2>
             <p class="hint">Look up any IPv4 or IPv6 address without replacing your current-IP profile.</p>
           </div>
-          <button id="lookup-copy" type="button" disabled>Copy result</button>
+          <button id="lookup-copy" data-copy-action type="button" disabled>Copy result</button>
         </div>
         <details class="usage">
           <summary>How to use</summary>
@@ -115,7 +118,7 @@
             <h2 id="subnet-title">IPv4 Subnet Calculator</h2>
             <p class="hint">Calculate a network from an address and a mask or CIDR prefix.</p>
           </div>
-          <button id="subnet-copy" type="button" disabled>Copy result</button>
+          <button id="subnet-copy" data-copy-action type="button" disabled>Copy result</button>
         </div>
         <details class="usage">
           <summary>How to use</summary>
@@ -152,7 +155,7 @@
             <h2 id="cidr-title">CIDR Calculator</h2>
             <p class="hint">Validate a CIDR block, convert its prefix and break it into subnets.</p>
           </div>
-          <button id="cidr-copy" type="button" disabled>Copy result</button>
+          <button id="cidr-copy" data-copy-action type="button" disabled>Copy result</button>
         </div>
         <details class="usage">
           <summary>How to use</summary>
@@ -195,7 +198,7 @@
             <h2 id="validator-title">IP Validator</h2>
             <p class="hint">Check syntax and classify IPv4 or IPv6 addresses.</p>
           </div>
-          <button id="validator-copy" type="button" disabled>Copy result</button>
+          <button id="validator-copy" data-copy-action type="button" disabled>Copy result</button>
         </div>
         <details class="usage">
           <summary>How to use</summary>
@@ -223,13 +226,13 @@
         <div class="section-head">
           <div>
             <h2 id="dns-title">DNS Lookup</h2>
-            <p class="hint">Query DNS records through Cloudflare DNS-over-HTTPS.</p>
+            <p class="hint">Query DNS records through the DNS-over-HTTPS provider selected in Settings.</p>
           </div>
-          <button id="dns-copy" type="button" disabled>Copy result</button>
+          <button id="dns-copy" data-copy-action type="button" disabled>Copy result</button>
         </div>
         <details class="usage">
           <summary>How to use</summary>
-          <p>Enter a DNS name and choose a record type. Results come from the Cloudflare DoH endpoint, not necessarily from your system resolver. TTLs are returned when the provider supplies them.</p>
+          <p>Enter a DNS name and choose a record type. Results come from the selected DoH endpoint, not necessarily from your system resolver. TTLs are returned when the provider supplies them.</p>
         </details>
         <form id="dns-form" class="form-grid" novalidate>
           <label for="dns-name">DNS name</label>
@@ -270,11 +273,11 @@
             <h2 id="reverse-title">Reverse DNS</h2>
             <p class="hint">Resolve an IPv4 or IPv6 PTR record through DNS-over-HTTPS.</p>
           </div>
-          <button id="reverse-copy" type="button" disabled>Copy result</button>
+          <button id="reverse-copy" data-copy-action type="button" disabled>Copy result</button>
         </div>
         <details class="usage">
           <summary>How to use</summary>
-          <p>Enter an IP address. The tool builds the correct <code>in-addr.arpa</code> or <code>ip6.arpa</code> query name and asks Cloudflare DoH for PTR records.</p>
+          <p>Enter an IP address. The tool builds the correct <code>in-addr.arpa</code> or <code>ip6.arpa</code> query name and asks the selected DoH provider for PTR records.</p>
         </details>
         <form id="reverse-form" class="form-grid" novalidate>
           <label for="reverse-ip">IP address</label>
@@ -303,7 +306,7 @@
             <h2 id="rdap-title">WHOIS / RDAP</h2>
             <p class="hint">Read network registration data over RDAP, not port-43 WHOIS.</p>
           </div>
-          <button id="rdap-copy" type="button" disabled>Copy result</button>
+          <button id="rdap-copy" data-copy-action type="button" disabled>Copy result</button>
         </div>
         <details class="usage">
           <summary>How to use</summary>
@@ -342,7 +345,7 @@
             <h2 id="endpoint-title">Endpoint Checker</h2>
             <p class="hint">Check an HTTPS HTTP endpoint. This is not a TCP port scanner.</p>
           </div>
-          <button id="endpoint-copy" type="button" disabled>Copy result</button>
+          <button id="endpoint-copy" data-copy-action type="button" disabled>Copy result</button>
         </div>
         <details class="usage">
           <summary>How to use</summary>
@@ -380,11 +383,13 @@
 
       <footer class="foot">
         <a href="../popup/popup.html" target="_blank" rel="noopener noreferrer">Open popup</a>
+        <a href="../settings/settings.html">Provider settings</a>
         <span class="hint">Tools send only the values you enter to the listed services. No tool results are stored.</span>
       </footer>
     </main>
 
     <span id="live" class="sr-only" role="status" aria-live="polite"></span>
+    <script type="module" src="../ui/shell.js"></script>
     <script type="module" src="network-tools.js"></script>
   </body>
 </html>

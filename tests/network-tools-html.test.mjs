@@ -85,14 +85,18 @@ test("network tools JavaScript wires the real modules and endpoint permission fl
   assert.match(js, /api\.permissions\.request/);
   assert.match(js, /parseEndpointInput/);
   assert.match(js, /checkEndpoint/);
-  assert.match(js, /copyText/);
+  assert.match(js, /copyWithPreferences/);
 });
 
-test("Phase 6 is included in packaging and the manifest advertises the tools", () => {
+test("Phase 7 is included in packaging and the manifest advertises the tools", () => {
   assert.match(build, /"network-tools"/);
-  assert.equal(manifest.version, "1.6.0");
+  assert.match(build, /"ui"/);
+  assert.match(build, /"settings"/);
+  assert.equal(manifest.version, "1.7.0");
   assert.ok(manifest.host_permissions.includes("https://cloudflare-dns.com/*"));
   assert.ok(manifest.host_permissions.includes("https://rdap.org/*"));
+  assert.ok(manifest.optional_permissions.includes("https://dns.google/*"));
   assert.ok(manifest.optional_permissions.includes("https://*/*"));
   assert.match(manifest.description, /network tools/i);
+  assert.match(manifest.description, /dashboard/i);
 });

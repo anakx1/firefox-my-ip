@@ -13,6 +13,17 @@ import {
   statusState
 } from "./format.js";
 import { buildReport } from "./report.js";
+import {
+  formatCopyValue,
+  preferredFamilies,
+  refreshIntervalMs
+} from "../modules/settings/preferences.js";
+import {
+  applyStoredAppearance,
+  readPreferencesState,
+  subscribePreferences
+} from "../modules/settings/store.js";
+import { applyCopyButtonPreference } from "../modules/ui/copy.js";
 
 const api = globalThis.browser ?? globalThis.chrome;
 
@@ -22,6 +33,7 @@ const COPY_FEEDBACK_MS = 1_500;
 
 const els = {
   status: document.getElementById("status"),
+  addressRows: document.getElementById("address-rows"),
   ipv4: document.getElementById("ipv4"),
   ipv6: document.getElementById("ipv6"),
   copyIpv4: document.getElementById("copy-ipv4"),
@@ -53,6 +65,8 @@ const els = {
   privacy: document.getElementById("privacy"),
   history: document.getElementById("history"),
   tools: document.getElementById("tools"),
+  dashboard: document.getElementById("dashboard"),
+  settings: document.getElementById("settings"),
   updated: document.getElementById("updated"),
   live: document.getElementById("live")
 };
@@ -63,6 +77,8 @@ let currentResult = null;
 let currentMeta = null;
 let loading = false;
 let clockTimer = null;
+let refreshTimer = null;
+let preferences = null;
 
 function setStatus(text, state) {
   els.status.textContent = text;
@@ -313,12 +329,12 @@ function flashButton(button, text, className) {
   );
 }
 
-async function handleCopy(button, value, label, successText = "Copied") {
+async function handleCopy(button, value, label, successText = "Copied", useFormat = true) {
   if (!value) return;
 
   let result;
   try {
-    result = await copyText(value);
+    result = await copyText(useFormat ? formatCopyValue(value, preferences, label) : value);
   } catch {
     result = { ok: false };
   }
@@ -356,7 +372,7 @@ els.copyAsn.addEventListener("click", () => {
 
 els.copyReport.addEventListener("click", () => {
   if (!currentResult) return;
-  handleCopy(els.copyReport, buildReport(currentResult), "report", "Report copied");
+  handleCopy(els.copyReport, buildReport(currentResult), "report", "Report copied", false);
 });
 
 function openExtensionPage(event, path) {
@@ -384,6 +400,37 @@ els.history.addEventListener("click", (event) => {
 els.tools.addEventListener("click", (event) => {
   openExtensionPage(event, "network-tools/network-tools.html");
 });
+els.dashboard.addEventListener("click", (event) => {
+  openExtensionPage(event, "dashboard/overview.html");
+});
+els.settings.addEventListener("click", (event) => {
+  openExtensionPage(event, "settings/settings.html");
+});
+
+function applyPreferredOrder(preference) {
+  if (!els.addressRows) return;
+  for (const family of preferredFamilies(preference)) {
+    const row = els.addressRows.querySelector(`[data-address="${family}"]`);
+    if (row) els.addressRows.append(row);
+  }
+}
+
+function applyPreferences(next) {
+  preferences = next;
+  applyStoredAppearance(next);
+  applyCopyButtonPreference(next);
+  applyPreferredOrder(next.preferredIp);
+  if (refreshTimer !== null) clearInterval(refreshTimer);
+  refreshTimer = null;
+  const intervalMs = refreshIntervalMs(next);
+  if (intervalMs > 0) refreshTimer = setInterval(() => void load(false), intervalMs);
+}
+
+async function initPreferences() {
+  const state = await readPreferencesState();
+  applyPreferences(state.preferences);
+  subscribePreferences(applyPreferences);
+}
 
 function stopClock() {
   if (clockTimer !== null) {
@@ -409,7 +456,11 @@ function startClock() {
   }, CLOCK_TICK_MS);
 }
 
-globalThis.addEventListener("pagehide", stopClock, { once: true });
+globalThis.addEventListener("pagehide", () => {
+  stopClock();
+  if (refreshTimer !== null) clearInterval(refreshTimer);
+}, { once: true });
 
+void initPreferences();
 startClock();
 load(false);

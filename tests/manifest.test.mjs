@@ -22,7 +22,7 @@ test("manifest declares the expected MV3 module background", () => {
   ]);
 });
 
-test("manifest requests the expected Phase 6 permissions", () => {
+test("manifest requests the expected permissions", () => {
   assert.deepEqual(manifest.permissions, ["storage", "alarms"]);
   assert.deepEqual(manifest.host_permissions, [
     "https://api.ipify.org/*",
@@ -44,6 +44,7 @@ test("manifest requests the expected Phase 6 permissions", () => {
   assert.deepEqual(manifest.optional_permissions, [
     "https://bash.ws/*",
     "https://*.bash.ws/*",
+    "https://dns.google/*",
     "https://*/*",
     "notifications"
   ]);

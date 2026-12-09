@@ -14,6 +14,7 @@ import {
   overallStatusLabel,
   speedStatusText
 } from "../modules/diagnostics/format.js";
+import { saveDiagnosticsSummary } from "../modules/settings/activity.js";
 
 const api = globalThis.browser ?? globalThis.chrome;
 
@@ -329,6 +330,11 @@ function render(result) {
     : "Not run";
   els.export.disabled = false;
   announce(`Diagnostics complete: ${overallStatusLabel(result.status)}.`);
+  void saveDiagnosticsSummary({
+    area: api?.storage?.local,
+    result,
+    onError: () => announce("The diagnostics summary could not be saved.")
+  });
 }
 
 function handleSection(section) {

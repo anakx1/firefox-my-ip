@@ -6,6 +6,8 @@ import { createRequestManager } from "./request-manager.js";
 import { createIntelligenceEngine } from "../modules/intelligence/engine.js";
 import { createDefaultProviders } from "../modules/intelligence/providers/index.js";
 import { lookupAddresses } from "../modules/ip/lookup.js";
+import { intelligenceProviderIds } from "../modules/settings/preferences.js";
+import { readPreferences } from "../modules/settings/store.js";
 import { createIntelligenceStorage } from "../modules/storage/intelligence.js";
 import { createStorage } from "../modules/storage/storage.js";
 import { createNetwork } from "../modules/utils/network.js";
@@ -28,7 +30,14 @@ const intelligenceStorage = createIntelligenceStorage({
 });
 const intelligence = createIntelligenceEngine({
   storage: intelligenceStorage,
-  providers: createDefaultProviders({ network })
+  providers: createDefaultProviders({ network }),
+  providerFilter: async () => {
+    const preferences = await readPreferences({
+      area: api.storage.local,
+      onError: onStorageError
+    });
+    return intelligenceProviderIds(preferences.intelligenceProvider);
+  }
 });
 const manager = createRequestManager({
   storage,

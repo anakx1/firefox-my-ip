@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Overview — My IP</title>
+    <script src="../ui/theme-init.js"></script>
+    <link rel="stylesheet" href="../ui/tokens.css" />
+    <link rel="stylesheet" href="../ui/base.css" />
+    <link rel="stylesheet" href="dashboard.css" />
+  </head>
+  <body data-page="overview">
+    <main class="page" id="main-content">
+      <header class="page-head">
+        <div>
+          <p class="eyebrow">My IP</p>
+          <h1>Network overview</h1>
+          <p class="subtitle">
+            Your current public identity, network context and the latest local check summaries.
+          </p>
+        </div>
+        <span id="status" class="status" data-state="loading" role="status" aria-live="polite">Checking…</span>
+      </header>
+
+      <div class="actions dashboard-toolbar">
+        <button id="refresh" class="primary" type="button">Refresh now</button>
+        <a class="button" href="identity.html">Full network identity</a>
+        <span id="refreshed" class="hint" aria-live="polite"></span>
+      </div>
+
+      <p id="notice" class="notice" role="status" aria-live="polite" hidden></p>
+
+      <div class="dashboard-grid" aria-label="Network summary cards">
+        <article class="dashboard-card" data-card="publicIp" data-span="wide">
+          <div class="dashboard-card-head">
+            <div>
+              <h2 class="dashboard-card-title">Public IP</h2>
+              <p class="dashboard-card-subtitle">The address observed by third-party services</p>
+            </div>
+            <span id="address-cache" class="status" data-state="idle">—</span>
+          </div>
+          <div class="dashboard-card-body">
+            <p class="metric-label">Preferred address</p>
+            <p id="primary-address" class="metric-value">—</p>
+            <p id="primary-family" class="metric-label">Not checked yet</p>
+            <div class="metric-stack address-stack" id="address-stack">
+              <div class="metric-line" data-address="ipv4">
+                <span>IPv4</span>
+                <span id="ipv4" class="metric-mono">—</span>
+                <button id="copy-ipv4" data-copy-action class="copy" type="button" disabled aria-label="Copy IPv4 address">Copy</button>
+              </div>
+              <div class="metric-line" data-address="ipv6">
+                <span>IPv6</span>
+                <span id="ipv6" class="metric-mono">—</span>
+                <button id="copy-ipv6" data-copy-action class="copy" type="button" disabled aria-label="Copy IPv6 address">Copy</button>
+              </div>
+            </div>
+          </div>
+          <div class="dashboard-card-footer">
+            <span id="updated-time" class="hint">Not checked yet</span>
+          </div>
+        </article>
+
+        <article class="dashboard-card" data-card="isp">
+          <div class="dashboard-card-head">
+            <div>
+              <h2 class="dashboard-card-title">ISP</h2>
+              <p class="dashboard-card-subtitle">Network provider reported for the primary address</p>
+            </div>
+            <button id="copy-isp" data-copy-action class="copy" type="button" disabled aria-label="Copy ISP">Copy</button>
+          </div>
+          <div class="dashboard-card-body">
+            <p id="isp" class="metric-value">Not available</p>
+            <p id="organization" class="metric-label">Organization not available</p>
+            <p id="source" class="hint">No intelligence source yet</p>
+          </div>
+        </article>
+
+        <article class="dashboard-card" data-card="location">
+          <div class="dashboard-card-head">
+            <div>
+              <h2 class="dashboard-card-title">Location</h2>
+              <p class="dashboard-card-subtitle">Approximate location from the intelligence provider</p>
+            </div>
+          </div>
+          <div class="dashboard-card-body metric-stack">
+            <div class="metric-line"><span>Country</span><span id="country">Not available</span></div>
+            <div class="metric-line"><span>Region</span><span id="region">Not available</span></div>
+            <div class="metric-line"><span>City</span><span id="city">Not available</span></div>
+            <div class="metric-line"><span>Timezone</span><span id="timezone">Not available</span></div>
+            <div class="metric-line"><span>Coordinates</span><span id="coordinates" class="metric-mono">Not available</span></div>
+          </div>
+        </article>
+
+        <article class="dashboard-card" data-card="asn">
+          <div class="dashboard-card-head">
+            <div>
+              <h2 class="dashboard-card-title">ASN</h2>
+              <p class="dashboard-card-subtitle">Autonomous system information</p>
+            </div>
+            <button id="copy-asn" data-copy-action class="copy" type="button" disabled aria-label="Copy ASN">Copy</button>
+          </div>
+          <div class="dashboard-card-body metric-stack">
+            <div class="metric-line"><span>ASN</span><span id="asn" class="metric-mono">Not available</span></div>
+            <div class="metric-line"><span>Organization</span><span id="asn-organization">Not available</span></div>
+          </div>
+        </article>
+
+        <article class="dashboard-card" data-card="connectivity">
+          <div class="dashboard-card-head">
+            <div>
+              <h2 class="dashboard-card-title">IPv4 / IPv6 status</h2>
+              <p class="dashboard-card-subtitle">Address families available on this connection</p>
+            </div>
+          </div>
+          <div class="dashboard-card-body metric-stack">
+            <div class="metric-line"><span>IPv4</span><span id="ipv4-status">Not checked</span></div>
+            <div class="metric-line"><span>IPv6</span><span id="ipv6-status">Not checked</span></div>
+            <div class="metric-line"><span>Result source</span><span id="result-source">—</span></div>
+          </div>
+        </article>
+
+        <article class="dashboard-card" data-card="latency">
+          <div class="dashboard-card-head">
+            <div>
+              <h2 class="dashboard-card-title">Latency</h2>
+              <p class="dashboard-card-subtitle">Latest diagnostics HTTP latency summary</p>
+            </div>
+            <span id="latency-status" class="status" data-state="idle">Not run</span>
+          </div>
+          <div class="dashboard-card-body metric-stack">
+            <div class="metric-line"><span>Average</span><span id="latency-average">—</span></div>
+            <div class="metric-line"><span>Median</span><span id="latency-median">—</span></div>
+            <div class="metric-line"><span>Samples</span><span id="latency-successful">—</span></div>
+          </div>
+          <div class="dashboard-card-footer">
+            <span id="latency-updated" class="hint">No diagnostics summary saved.</span>
+            <a href="../diagnostics/diagnostics.html">Run diagnostics</a>
+          </div>
+        </article>
+
+        <article class="dashboard-card" data-card="diagnostics">
+          <div class="dashboard-card-head">
+            <div>
+              <h2 class="dashboard-card-title">Diagnostics</h2>
+              <p class="dashboard-card-subtitle">Connectivity and endpoint evidence from the last run</p>
+            </div>
+            <span id="diagnostics-status" class="status" data-state="idle">Not run</span>
+          </div>
+          <div class="dashboard-card-body metric-stack">
+            <div class="metric-line"><span>Internet</span><span id="diagnostics-connectivity">—</span></div>
+            <div class="metric-line"><span>Errors</span><span id="diagnostics-errors">—</span></div>
+            <div class="metric-line"><span>Data used</span><span id="diagnostics-usage">—</span></div>
+          </div>
+          <div class="dashboard-card-footer">
+            <span id="diagnostics-updated" class="hint">No diagnostics summary saved.</span>
+            <a href="../diagnostics/diagnostics.html">Open diagnostics</a>
+          </div>
+        </article>
+
+        <article class="dashboard-card" data-card="privacy">
+          <div class="dashboard-card-head">
+            <div>
+              <h2 class="dashboard-card-title">Privacy results</h2>
+              <p class="dashboard-card-subtitle">Latest local privacy check summary</p>
+            </div>
+            <span id="privacy-status" class="status" data-state="idle">Not run</span>
+          </div>
+          <div class="dashboard-card-body metric-stack" id="privacy-checks">
+            <div class="metric-line"><span>WebRTC</span><span id="privacy-webrtc">—</span></div>
+            <div class="metric-line"><span>DNS observation</span><span id="privacy-dns">—</span></div>
+            <div class="metric-line"><span>IP exposure</span><span id="privacy-exposure">—</span></div>
+            <div class="metric-line"><span>Indicators</span><span id="privacy-indicators">—</span></div>
+          </div>
+          <div class="dashboard-card-footer">
+            <span id="privacy-updated" class="hint">No privacy summary saved.</span>
+            <a href="../privacy/privacy.html">Open privacy</a>
+          </div>
+        </article>
+      </div>
+
+      <section class="panel dashboard-notes" aria-labelledby="notes-title">
+        <h2 id="notes-title">About this dashboard</h2>
+        <p class="note">
+          Public address and intelligence are fetched live from the extension background. Latest
+          diagnostics and privacy cards show privacy-safe local summaries only: statuses, counts,
+          timestamps and latency values. No IP candidates, resolver addresses, API keys or report
+          contents are stored in these summaries.
+        </p>
+      </section>
+    </main>
+
+    <span id="live" class="sr-only" role="status" aria-live="polite"></span>
+
+    <script type="module" src="../ui/shell.js"></script>
+    <script type="module" src="overview.js"></script>
+  </body>
+</html>

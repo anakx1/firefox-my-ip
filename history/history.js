@@ -8,6 +8,8 @@ import {
   formatHistoryTime
 } from "../modules/history/format.js";
 import { historyExportFilename, toCsv, toJson } from "../modules/history/export.js";
+import { showConfirm } from "../ui/dialog.js";
+import { showToast } from "../ui/toast.js";
 
 const api = globalThis.browser ?? globalThis.chrome;
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -22,16 +24,6 @@ const els = {
   currentTime: document.getElementById("current-time"),
   previousIps: document.getElementById("previous-ips"),
   checkNow: document.getElementById("check-now"),
-  monitoring: document.getElementById("monitoring"),
-  notificationsEnabled: document.getElementById("notifications-enabled"),
-  notifyIpChanged: document.getElementById("notify-ip-changed"),
-  notifyIpv4Unavailable: document.getElementById("notify-ipv4-unavailable"),
-  notifyIpv6Available: document.getElementById("notify-ipv6-available"),
-  notifyIspChanged: document.getElementById("notify-isp-changed"),
-  maxRecords: document.getElementById("max-records"),
-  maxAgeDays: document.getElementById("max-age-days"),
-  saveSettings: document.getElementById("save-settings"),
-  settingsStatus: document.getElementById("settings-status"),
   historyCount: document.getElementById("history-count"),
   search: document.getElementById("history-search"),
   filter: document.getElementById("history-filter"),
@@ -49,11 +41,8 @@ const els = {
 };
 
 let allRecords = [];
-let settings = null;
-let monitoringSupported = true;
 let selected = new Set();
 let busy = false;
-let notificationPermissionWarning = false;
 
 function announce(text) {
   if (els.live) els.live.textContent = text;
@@ -62,10 +51,6 @@ function announce(text) {
 function setStatus(text, state = "idle") {
   els.status.textContent = text;
   els.status.dataset.state = state;
-}
-
-function setSettingsStatus(text) {
-  els.settingsStatus.textContent = text;
 }
 
 function showStorageNotice(error) {
@@ -154,30 +139,6 @@ function filteredRecords() {
   });
 }
 
-function renderSettings() {
-  const current = settings ?? {};
-  const notifications = current.notifications ?? {};
-  const retention = current.retention ?? {};
-
-  els.monitoring.value = current.monitoring ?? "manual";
-  els.monitoring.disabled = !monitoringSupported;
-  els.notificationsEnabled.checked = notifications.enabled === true;
-  els.notifyIpChanged.checked = notifications.ipChanged !== false;
-  els.notifyIpv4Unavailable.checked = notifications.ipv4Unavailable !== false;
-  els.notifyIpv6Available.checked = notifications.ipv6BecameAvailable !== false;
-  els.notifyIspChanged.checked = notifications.ispChanged !== false;
-  els.maxRecords.value = String(retention.maxRecords ?? 500);
-  els.maxAgeDays.value = String(retention.maxAgeDays ?? 90);
-
-  if (!monitoringSupported) {
-    setSettingsStatus("The alarms API is unavailable; automatic monitoring cannot be scheduled.");
-  } else if (current.monitoring && current.monitoring !== "manual") {
-    setSettingsStatus(`Automatic monitoring is enabled every ${current.monitoring} minutes.`);
-  } else {
-    setSettingsStatus("Manual only. No automatic checks are scheduled.");
-  }
-}
-
 function makeCell(text) {
   const cell = document.createElement("td");
   cell.textContent = text;
@@ -245,7 +206,6 @@ function renderSelection(records = filteredRecords()) {
 
 function render() {
   renderCurrent();
-  renderSettings();
   renderTable();
   els.updated.textContent = `${allRecords.length} local record${allRecords.length === 1 ? "" : "s"} loaded.`;
   setStatus(allRecords.length > 0 ? "Loaded" : "No history", allRecords.length > 0 ? "ok" : "idle");
@@ -255,8 +215,6 @@ async function load() {
   try {
     const { data } = await send("history:list");
     allRecords = Array.isArray(data.records) ? data.records : [];
-    settings = data.settings ?? null;
-    monitoringSupported = data.monitoringSupported !== false;
     const ids = new Set(allRecords.map((record) => record.id));
     selected = new Set([...selected].filter((id) => ids.has(id)));
     showStorageNotice(data.error);
@@ -273,74 +231,6 @@ async function load() {
       message: error instanceof Error ? error.message : "History could not be loaded."
     });
     announce("IP history could not be loaded.");
-  }
-}
-
-async function ensureNotificationPermission() {
-  if (!els.notificationsEnabled.checked) return true;
-  if (!api?.permissions?.request) return true;
-  try {
-    return Boolean(await api.permissions.request({ permissions: ["notifications"] }));
-  } catch {
-    return false;
-  }
-}
-
-function formSettings() {
-  return {
-    monitoring: els.monitoring.value,
-    notifications: {
-      enabled: els.notificationsEnabled.checked,
-      ipChanged: els.notifyIpChanged.checked,
-      ipv4Unavailable: els.notifyIpv4Unavailable.checked,
-      ipv6BecameAvailable: els.notifyIpv6Available.checked,
-      ispChanged: els.notifyIspChanged.checked
-    },
-    retention: {
-      maxRecords: Number(els.maxRecords.value),
-      maxAgeDays: Number(els.maxAgeDays.value)
-    }
-  };
-}
-
-async function saveSettings() {
-  if (busy) return;
-  busy = true;
-  els.saveSettings.disabled = true;
-  setStatus("Saving…", "loading");
-
-  try {
-    if (!(await ensureNotificationPermission())) {
-      els.notificationsEnabled.checked = false;
-      notificationPermissionWarning = true;
-      setSettingsStatus("Notification permission was not granted; notifications remain disabled.");
-    }
-
-    const { data } = await send("history:settings:set", { settings: formSettings() });
-    settings = data.settings ?? settings;
-    monitoringSupported = data.monitoring?.supported ?? monitoringSupported;
-    renderSettings();
-    if (data.monitoring?.error) {
-      setSettingsStatus(data.monitoring.error.message);
-      setStatus("Settings saved with a warning", "warning");
-    } else {
-      setStatus("Settings saved", "ok");
-      announce("History settings saved.");
-    }
-    await load();
-    if (notificationPermissionWarning) {
-      setSettingsStatus("Notification permission was not granted; notifications remain disabled.");
-      setStatus("Settings saved without notifications", "warning");
-      notificationPermissionWarning = false;
-    }
-  } catch (error) {
-    notificationPermissionWarning = false;
-    setStatus("Error", "error");
-    setSettingsStatus(error instanceof Error ? error.message : "Settings could not be saved.");
-    announce("History settings could not be saved.");
-  } finally {
-    busy = false;
-    els.saveSettings.disabled = false;
   }
 }
 
@@ -377,9 +267,13 @@ async function checkNow() {
 async function deleteSelected() {
   if (busy || selected.size === 0) return;
   const count = selected.size;
-  if (!globalThis.confirm(`Delete ${count} selected history record${count === 1 ? "" : "s"}?`)) {
-    return;
-  }
+  const confirmed = await showConfirm({
+    title: "Delete selected records?",
+    message: `Delete ${count} selected history record${count === 1 ? "" : "s"}?`,
+    confirmLabel: "Delete records",
+    danger: true
+  });
+  if (!confirmed) return;
 
   busy = true;
   try {
@@ -387,6 +281,7 @@ async function deleteSelected() {
     selected.clear();
     await load();
     setStatus("Deleted", "ok");
+    showToast(`${count} history record${count === 1 ? "" : "s"} deleted`, { kind: "success" });
     announce(`${count} history record${count === 1 ? "" : "s"} deleted.`);
   } catch (error) {
     setStatus("Error", "error");
@@ -394,13 +289,21 @@ async function deleteSelected() {
       code: "STORAGE_ERROR",
       message: error instanceof Error ? error.message : "Selected records could not be deleted."
     });
+    showToast("Selected records could not be deleted", { kind: "error" });
   } finally {
     busy = false;
   }
 }
 
 async function clearHistory() {
-  if (busy || !globalThis.confirm("Clear all local IP history? This cannot be undone.")) return;
+  if (busy) return;
+  const confirmed = await showConfirm({
+    title: "Clear all IP history?",
+    message: "Clear all local IP history? This cannot be undone.",
+    confirmLabel: "Clear history",
+    danger: true
+  });
+  if (!confirmed) return;
 
   busy = true;
   try {
@@ -408,6 +311,7 @@ async function clearHistory() {
     selected.clear();
     await load();
     setStatus("Cleared", "ok");
+    showToast("IP history cleared", { kind: "success" });
     announce("IP history cleared.");
   } catch (error) {
     setStatus("Error", "error");
@@ -415,6 +319,7 @@ async function clearHistory() {
       code: "STORAGE_ERROR",
       message: error instanceof Error ? error.message : "History could not be cleared."
     });
+    showToast("IP history could not be cleared", { kind: "error" });
   } finally {
     busy = false;
   }
@@ -470,7 +375,6 @@ els.filter.addEventListener("change", () => renderTable());
 els.selectAll.addEventListener("change", updateSelectionFromVisible);
 els.deleteSelected.addEventListener("click", () => void deleteSelected());
 els.clearHistory.addEventListener("click", () => void clearHistory());
-els.saveSettings.addEventListener("click", () => void saveSettings());
 els.checkNow.addEventListener("click", () => void checkNow());
 els.exportSelectedCsv.addEventListener("click", () => exportRecords("csv", "selected"));
 els.exportSelectedJson.addEventListener("click", () => exportRecords("json", "selected"));

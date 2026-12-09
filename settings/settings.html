@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Settings — My IP</title>
+    <script src="../ui/theme-init.js"></script>
+    <link rel="stylesheet" href="../ui/tokens.css" />
+    <link rel="stylesheet" href="../ui/base.css" />
+    <link rel="stylesheet" href="settings.css" />
+  </head>
+  <body data-page="settings">
+    <main class="page" id="main-content">
+      <header class="page-head">
+        <div>
+          <p class="eyebrow">Settings</p>
+          <h1>Preferences and data</h1>
+          <p class="subtitle">
+            Appearance, dashboard customization, providers, monitoring and local data controls.
+            General preferences save automatically.
+          </p>
+        </div>
+        <span id="status" class="status" data-state="loading" role="status" aria-live="polite">Loading…</span>
+      </header>
+
+      <p id="storage-notice" class="notice" role="status" aria-live="polite" hidden></p>
+
+      <div class="settings-layout">
+        <section class="settings-section" aria-labelledby="appearance-title">
+          <h2 id="appearance-title">Appearance</h2>
+          <p class="hint">Theme and density apply to the popup and all dashboard pages.</p>
+          <div class="settings-form">
+            <div class="settings-row">
+              <label for="theme">Theme</label>
+              <select id="theme">
+                <option value="system">Follow system</option>
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+              </select>
+            </div>
+            <div class="settings-row">
+              <label for="density">Layout density</label>
+              <select id="density">
+                <option value="expanded">Expanded</option>
+                <option value="compact">Compact</option>
+              </select>
+            </div>
+            <div class="settings-row">
+              <label for="refresh-interval">Automatic dashboard refresh</label>
+              <select id="refresh-interval">
+                <option value="0">Manual only</option>
+                <option value="30">Every 30 seconds</option>
+                <option value="60">Every minute</option>
+                <option value="300">Every 5 minutes</option>
+                <option value="900">Every 15 minutes</option>
+              </select>
+            </div>
+            <p id="preferences-status" class="hint" role="status" aria-live="polite">Loading preferences…</p>
+          </div>
+        </section>
+
+        <section class="settings-section" aria-labelledby="display-title">
+          <h2 id="display-title">Dashboard display</h2>
+          <p class="hint">Choose which sections appear on the overview and identity pages.</p>
+          <div class="settings-form">
+            <div class="settings-row">
+              <label for="preferred-ip">Preferred address order</label>
+              <select id="preferred-ip">
+                <option value="auto">IPv4 first</option>
+                <option value="ipv4">Prefer IPv4</option>
+                <option value="ipv6">Prefer IPv6</option>
+              </select>
+            </div>
+            <fieldset class="options">
+              <legend>Visible dashboard sections</legend>
+              <div class="settings-checks">
+                <label class="check"><input id="section-public-ip" data-section="publicIp" type="checkbox" /> Public IP</label>
+                <label class="check"><input id="section-isp" data-section="isp" type="checkbox" /> ISP</label>
+                <label class="check"><input id="section-location" data-section="location" type="checkbox" /> Location</label>
+                <label class="check"><input id="section-asn" data-section="asn" type="checkbox" /> ASN</label>
+                <label class="check"><input id="section-connectivity" data-section="connectivity" type="checkbox" /> IPv4/IPv6 status</label>
+                <label class="check"><input id="section-latency" data-section="latency" type="checkbox" /> Latency</label>
+                <label class="check"><input id="section-diagnostics" data-section="diagnostics" type="checkbox" /> Diagnostics</label>
+                <label class="check"><input id="section-privacy" data-section="privacy" type="checkbox" /> Privacy results</label>
+              </div>
+            </fieldset>
+          </div>
+        </section>
+
+        <section class="settings-section" aria-labelledby="copy-title">
+          <h2 id="copy-title">Copy behavior</h2>
+          <p class="hint">Copy actions are always explicit and never include data you did not request.</p>
+          <div class="settings-form">
+            <label class="check-row" for="copy-buttons">
+              <input id="copy-buttons" type="checkbox" />
+              <span>Show copy buttons in the popup, dashboards and tools</span>
+            </label>
+            <div class="settings-row">
+              <label for="copy-format">Copied text format</label>
+              <select id="copy-format">
+                <option value="value">Value only</option>
+                <option value="labeled">Label and value</option>
+                <option value="json">Small JSON object</option>
+              </select>
+            </div>
+            <p class="note">
+              The format applies to address, ISP, ASN and tool-result copies. Report exports keep
+              their existing full report format.
+            </p>
+          </div>
+        </section>
+
+        <section class="settings-section" aria-labelledby="providers-title">
+          <h2 id="providers-title">Intelligence and DNS providers</h2>
+          <p class="hint">Provider changes are stored locally. Only the selected services are contacted.</p>
+          <div class="settings-form">
+            <div class="settings-row">
+              <span class="settings-label" id="intelligence-provider-label">IP intelligence provider</span>
+              <select id="intelligence-provider" aria-labelledby="intelligence-provider-label">
+                <option value="auto">Automatic fallback (IPWhois, then IPQuery)</option>
+                <option value="ipwhois">IPWhois only</option>
+                <option value="ipquery">IPQuery only</option>
+              </select>
+            </div>
+            <div class="settings-row">
+              <span class="settings-label" id="dns-provider-label">DNS-over-HTTPS provider</span>
+              <select id="dns-provider" aria-labelledby="dns-provider-label">
+                <option value="cloudflare">Cloudflare DNS</option>
+                <option value="google">Google Public DNS</option>
+              </select>
+            </div>
+            <p id="provider-status" class="hint" role="status" aria-live="polite">
+              Google Public DNS requests a site permission when selected.
+            </p>
+          </div>
+        </section>
+
+        <section class="settings-section" data-span="wide" aria-labelledby="history-settings-title">
+          <div class="section-head">
+            <div>
+              <h2 id="history-settings-title">Monitoring, notifications and retention</h2>
+              <p class="hint">
+                These controls use the existing history service and its <code>historySettings</code>
+                record. History remains local only.
+              </p>
+            </div>
+            <span id="history-settings-state" class="status" data-state="idle">Loading</span>
+          </div>
+          <div class="settings-form history-settings-grid">
+            <div class="settings-row">
+              <label for="monitoring">Monitoring interval</label>
+              <select id="monitoring">
+                <option value="manual">Manual only</option>
+                <option value="5">Every 5 minutes</option>
+                <option value="15">Every 15 minutes</option>
+                <option value="30">Every 30 minutes</option>
+                <option value="60">Every 1 hour</option>
+              </select>
+            </div>
+            <div class="settings-row">
+              <span class="settings-label">Notifications</span>
+              <label class="check" for="notifications-enabled">
+                <input id="notifications-enabled" type="checkbox" />
+                <span>Enable optional notifications</span>
+              </label>
+            </div>
+            <fieldset class="options full">
+              <legend>Notify when</legend>
+              <div class="settings-checks">
+                <label class="check"><input id="notify-ip-changed" type="checkbox" /> IP changed</label>
+                <label class="check"><input id="notify-ipv4-unavailable" type="checkbox" /> IPv4 unavailable</label>
+                <label class="check"><input id="notify-ipv6-available" type="checkbox" /> IPv6 became available</label>
+                <label class="check"><input id="notify-isp-changed" type="checkbox" /> ISP changed</label>
+              </div>
+            </fieldset>
+            <div class="settings-row">
+              <label for="max-records">Maximum history records</label>
+              <input id="max-records" type="number" min="1" max="2000" step="1" value="500" />
+            </div>
+            <div class="settings-row">
+              <label for="max-age-days">Retention (days)</label>
+              <input id="max-age-days" type="number" min="1" max="3650" step="1" value="90" />
+            </div>
+          </div>
+          <p class="hint">
+            Notification permission is requested only when you enable notifications. Monitoring uses
+            Firefox alarms and may pause while Firefox is closed or suspended.
+          </p>
+          <div class="settings-actions">
+            <button id="save-history-settings" class="primary" type="button">Save monitoring settings</button>
+            <a class="button" href="../history/history.html">Open IP history</a>
+            <span id="history-settings-status" class="hint" role="status" aria-live="polite"></span>
+          </div>
+        </section>
+
+        <section class="settings-section" data-span="wide" aria-labelledby="data-title">
+          <h2 id="data-title">Local data management</h2>
+          <p class="hint">
+            These actions are local and immediate. Clearing history or a baseline does not reset your
+            appearance or general preferences unless you choose “Reset settings.”
+          </p>
+          <div class="settings-actions data-actions">
+            <button id="clear-activity" type="button">Clear dashboard summaries</button>
+            <button id="clear-cache" type="button">Clear lookup cache</button>
+            <button id="clear-history" class="danger" type="button">Clear IP history</button>
+            <button id="clear-baseline" class="danger" type="button">Clear privacy baseline</button>
+            <button id="clear-all" class="danger" type="button">Clear all local data</button>
+          </div>
+          <p id="data-status" class="hint" role="status" aria-live="polite"></p>
+        </section>
+
+        <section class="settings-section danger-zone" data-span="wide" aria-labelledby="reset-title">
+          <h2 id="reset-title">Reset settings</h2>
+          <p class="hint">
+            Restores theme, display, copy, provider, monitoring, notification and retention defaults.
+            IP history and the saved privacy baseline are preserved.
+          </p>
+          <div class="settings-actions">
+            <button id="reset-settings" class="danger" type="button">Reset all settings</button>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <span id="live" class="sr-only" role="status" aria-live="polite"></span>
+
+    <script type="module" src="../ui/shell.js"></script>
+    <script type="module" src="settings.js"></script>
+  </body>
+</html>

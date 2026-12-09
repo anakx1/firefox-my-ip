@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Network Identity — My IP</title>
+    <script src="../ui/theme-init.js"></script>
+    <link rel="stylesheet" href="../ui/tokens.css" />
+    <link rel="stylesheet" href="../ui/base.css" />
+    <link rel="stylesheet" href="dashboard.css" />
+  </head>
+  <body data-page="identity">
+    <main class="page" id="main-content">
+      <header class="page-head">
+        <div>
+          <p class="eyebrow">Network Identity</p>
+          <h1>Full identity details</h1>
+          <p class="subtitle">
+            Address families, approximate location, provider attribution and raw network fields from
+            the current lookup.
+          </p>
+        </div>
+        <span id="status" class="status" data-state="loading" role="status" aria-live="polite">Checking…</span>
+      </header>
+
+      <div class="actions dashboard-toolbar">
+        <button id="refresh" class="primary" type="button">Refresh identity</button>
+        <a class="button" href="overview.html">Back to overview</a>
+        <span id="updated" class="hint" aria-live="polite">Not checked yet</span>
+      </div>
+
+      <p id="notice" class="notice" role="status" aria-live="polite" hidden></p>
+      <p id="intel-notice" class="notice" role="status" aria-live="polite" hidden></p>
+
+      <div class="identity-grid">
+        <section class="panel identity-section-wide" data-card="publicIp" aria-labelledby="addresses-title">
+          <div class="section-head">
+            <div>
+              <h2 id="addresses-title">Addresses</h2>
+              <p class="muted">Results are cached briefly and marked when a refresh fails.</p>
+            </div>
+            <span id="address-cache" class="status" data-state="idle">—</span>
+          </div>
+          <dl class="facts identity-facts">
+            <div>
+              <dt>Primary address</dt>
+              <dd id="identity-primary" class="identity-tech">Not available</dd>
+              <dd id="identity-primary-family" class="hint">Not checked</dd>
+            </div>
+            <div>
+              <dt>IPv4</dt>
+              <dd id="identity-ipv4" class="identity-tech">Not available</dd>
+              <button id="copy-ipv4" data-copy-action class="copy" type="button" disabled aria-label="Copy IPv4 address">Copy IPv4</button>
+            </div>
+            <div>
+              <dt>IPv6</dt>
+              <dd id="identity-ipv6" class="identity-tech">Not available</dd>
+              <button id="copy-ipv6" data-copy-action class="copy" type="button" disabled aria-label="Copy IPv6 address">Copy IPv6</button>
+            </div>
+          </dl>
+        </section>
+
+        <section class="panel" data-card="location" aria-labelledby="location-title">
+          <div class="section-head">
+            <h2 id="location-title">Location</h2>
+            <span class="status" data-state="idle">Approximate</span>
+          </div>
+          <dl class="facts">
+            <div><dt>Country</dt><dd id="country">Not available</dd></div>
+            <div><dt>Country code</dt><dd id="country-code">Not available</dd></div>
+            <div><dt>Region</dt><dd id="region">Not available</dd></div>
+            <div><dt>Region code</dt><dd id="region-code">Not available</dd></div>
+            <div><dt>City</dt><dd id="city">Not available</dd></div>
+            <div><dt>Postal code</dt><dd id="postal-code">Not available</dd></div>
+            <div><dt>Coordinates</dt><dd id="coordinates" class="identity-tech">Not available</dd></div>
+            <div><dt>Timezone</dt><dd id="timezone">Not available</dd></div>
+          </dl>
+        </section>
+
+        <section class="panel" data-card="isp" aria-labelledby="provider-title">
+          <div class="section-head">
+            <div>
+              <h2 id="provider-title">Network provider</h2>
+              <p class="muted">Single-provider attribution; fields are not merged.</p>
+            </div>
+            <button id="copy-isp" data-copy-action class="copy" type="button" disabled aria-label="Copy ISP">Copy ISP</button>
+          </div>
+          <dl class="facts">
+            <div><dt>ISP</dt><dd id="isp">Not available</dd></div>
+            <div><dt>Organization</dt><dd id="organization">Not available</dd></div>
+            <div><dt>ASN</dt><dd id="asn" class="identity-tech">Not available</dd></div>
+            <div><dt>ASN organization</dt><dd id="asn-organization">Not available</dd></div>
+          </dl>
+        </section>
+
+        <section class="panel" data-card="asn" aria-labelledby="intel-title">
+          <div class="section-head">
+            <div>
+              <h2 id="intel-title">Intelligence result</h2>
+              <p class="muted">Provider status and profile attribution.</p>
+            </div>
+            <button id="copy-asn" data-copy-action class="copy" type="button" disabled aria-label="Copy ASN">Copy ASN</button>
+          </div>
+          <dl class="facts">
+            <div><dt>Profile address</dt><dd id="intel-address" class="identity-tech">Not available</dd></div>
+            <div><dt>Source</dt><dd id="source">Not available</dd></div>
+            <div><dt>Retrieved</dt><dd id="intel-updated">Not available</dd></div>
+            <div><dt>Status</dt><dd id="intel-status">Not available</dd></div>
+          </dl>
+        </section>
+
+        <section class="panel" data-card="connectivity" aria-labelledby="family-title">
+          <div class="section-head">
+            <h2 id="family-title">Family availability</h2>
+          </div>
+          <dl class="facts">
+            <div><dt>IPv4</dt><dd id="ipv4-status" data-state="warning">Not checked</dd></div>
+            <div><dt>IPv6</dt><dd id="ipv6-status" data-state="warning">Not checked</dd></div>
+            <div><dt>Result source</dt><dd id="result-source">—</dd></div>
+          </dl>
+        </section>
+      </div>
+
+      <section class="panel" aria-labelledby="next-title">
+        <h2 id="next-title">Related pages</h2>
+        <div class="actions">
+          <a class="button" href="../diagnostics/diagnostics.html">Diagnostics</a>
+          <a class="button" href="../privacy/privacy.html">Privacy</a>
+          <a class="button" href="../network-tools/network-tools.html">Network tools</a>
+          <a class="button" href="../settings/settings.html">Settings</a>
+        </div>
+      </section>
+
+      <p class="note">
+        Location data is approximate and comes from the listed third-party intelligence provider.
+        The extension sends your public IP directly to that provider. Results are stored locally and
+        no remote assets are used.
+      </p>
+    </main>
+
+    <span id="live" class="sr-only" role="status" aria-live="polite"></span>
+
+    <script type="module" src="../ui/shell.js"></script>
+    <script type="module" src="identity.js"></script>
+  </body>
+</html>

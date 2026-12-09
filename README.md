@@ -1,16 +1,18 @@
 # My IP — Firefox extension
 
-A small Manifest V3 extension that shows your public IP address and a network
-identity dashboard in the toolbar popup, plus dedicated diagnostics, privacy,
-history and network tools pages. Diagnostics cover connectivity, HTTP latency and
-optional speed tests. The privacy dashboard covers WebRTC candidate exposure, a
-limited DNS resolver observation, IPv4/IPv6 exposure comparison, VPN/proxy
-indicators and optional IP reputation. Address detection remains independent for
-IPv4 and IPv6, and the dashboard adds provider-sourced location, timezone, ISP,
-organization and ASN details with explicit unavailable and stale states. Local IP
-history records real address changes, preserves ISP/ASN context, and supports
-optional alarm-based monitoring, notifications, retention limits and CSV/JSON
-export. The network tools page adds arbitrary IP lookup, IPv4 subnet/CIDR math, IP
+A small Manifest V3 extension that shows your public IP address and a complete
+network dashboard. The compact toolbar popup links to dedicated overview,
+network identity, diagnostics, privacy, history, network tools and settings
+pages with shared navigation, reusable cards, persisted appearance and provider
+preferences. Diagnostics cover connectivity, HTTP latency and optional speed
+tests. The privacy dashboard covers WebRTC candidate exposure, a limited DNS
+resolver observation, IPv4/IPv6 exposure comparison, VPN/proxy indicators and
+optional IP reputation. Address detection remains independent for IPv4 and IPv6,
+and the dashboard adds provider-sourced location, timezone, ISP, organization and
+ASN details with explicit unavailable and stale states. Local IP history records
+real address changes, preserves ISP/ASN context, and supports optional
+alarm-based monitoring, notifications, retention limits and CSV/JSON export. The
+network tools page adds arbitrary IP lookup, IPv4 subnet/CIDR math, IP
 classification, DNS-over-HTTPS, reverse DNS, RDAP registration data and HTTPS
 endpoint checks.
 
@@ -24,15 +26,25 @@ endpoint checks.
   **Not available** when the network has no IPv6 address.
 - Intelligence is resolved for one primary address: **IPv4 if available,
   otherwise IPv6**. The source address and family are shown in the dashboard.
-- **IPWhois** (`https://ipwho.is`) is the primary intelligence provider.
-  **IPQuery** (`https://api.ipquery.io`) is the fallback. Both are no-key
-  services.
+- **IPWhois** (`https://ipwho.is`) is the default primary intelligence provider.
+  **IPQuery** (`https://api.ipquery.io`) is the default fallback. Both are
+  no-key services. Settings can keep automatic fallback or pin either provider;
+  the dashboard and tools then contact only the selected provider.
 - Intelligence fields: country, country code, region, region code, city, postal
   code, coordinates, timezone, ISP, organization, ASN and ASN organization.
   Missing values are always displayed as **Not available**; nothing is guessed.
-- **Copy** works for IPv4, IPv6, ISP, ASN and the complete plain-text report.
-  A denied clipboard permission falls back to a hidden textarea and, if that
-  also fails, reports the failure.
+- **Copy** works for IPv4, IPv6, ISP, ASN, tool results and the complete
+  plain-text report. Settings choose value-only, labeled or small-JSON copy text
+  and can hide copy buttons. A denied clipboard permission falls back to a hidden
+  textarea and, if that also fails, reports the failure.
+- **Dashboard** opens a responsive network overview with reusable cards for
+  public IP, ISP, location, ASN, IPv4/IPv6 status, latency and the privacy-safe
+  summaries of the last diagnostics and privacy runs. **Network Identity** opens
+  the full address, location, provider and ASN detail page.
+- **Settings** controls system/light/dark theme, compact/expanded density,
+  automatic refresh interval, preferred address order, copy behavior, visible
+  dashboard sections, intelligence and DNS providers, monitoring, notifications,
+  retention and local data management. General preferences save automatically.
 - **Diagnostics** opens a dedicated page with internet, IPv4 and IPv6 checks,
   endpoint availability, five-sample HTTP latency, and optional download/upload
   speed tests. Every measurement uses actual bytes and elapsed time; failures
@@ -45,7 +57,8 @@ endpoint checks.
 - **History** opens a local timeline of real observations: current and previous
   IP addresses, ISP/ASN, timestamps, change status and details. It supports
   search, filters, selected/full CSV and JSON export, selected-record deletion,
-  and clearing all history.
+  and clearing all history. Monitoring, notification and retention controls live
+  on the Settings page so all preferences are in one place.
 - **Tools** opens a searchable page with eight independent utilities: arbitrary
   IP lookup, IPv4 subnet calculator, IPv4 CIDR calculator and breakdown, IP
   validator/classifier, DNS-over-HTTPS lookup, reverse DNS/PTR, WHOIS/RDAP, and an
@@ -55,8 +68,9 @@ endpoint checks.
   cache, intelligence cache, history or storage. The current-IP card reuses the
   existing `ip:get` message; arbitrary lookups never replace the popup profile.
 - History is **manual by default**. Optional monitoring can run every 5, 15, 30
-  or 60 minutes through Firefox alarms. It is opt-in, is best-effort while
-  Firefox is suspended or closed, and never uses an in-memory timer.
+  or 60 minutes through Firefox alarms and is configured in Settings. It is
+  opt-in, is best-effort while Firefox is suspended or closed, and never uses an
+  in-memory timer.
 - Optional notifications cover IP changes, IPv4 becoming unavailable, IPv6
   becoming available, and ISP changes. They are off by default, requested only
   when enabled, combined per observation, deduplicated, and rate-limited to
@@ -75,8 +89,9 @@ endpoint checks.
   are clearly labelled **last known**. They are never presented as fresh.
 - Partial failures are explicit: one address family failing does not hide the
   other, and an intelligence failure does not hide the addresses.
-- Light and dark themes follow the OS setting. The 380 px popup scrolls when
-  the dashboard is taller than the window.
+- Theme can follow the OS or be forced to light or dark. The same setting and
+  compact density apply to the popup and every full-page dashboard. The 380 px
+  popup scrolls when its content is taller than the window.
 
 No accounts, no tracking, no analytics, no remote assets. Network requests are
 limited to address lookups, the selected intelligence provider, and user-initiated
@@ -107,19 +122,24 @@ diagnostics, privacy checks or network tools.
   download **5,000,000 bytes** and upload **1,000,000 bytes of generated test
   data**. They are off by default, are never run automatically, and never read
   or upload personal files.
-- Diagnostics results stay in memory until exported; no diagnostics history is
-  stored locally.
+- Full diagnostics results stay in page memory until exported. The dashboard
+  stores only a privacy-safe last-run summary: overall status, connectivity
+  statuses, latency statistics, byte totals, an error count and timestamps. No
+  endpoint URLs, IP addresses, payloads or report text are included.
 - Privacy checks contact the listed services only when selected and run:
   Cloudflare/Google STUN, bash.ws, IPQuery, and optionally ipapi.is. The privacy
-  page stores only the explicit IP baseline in `storage.local`. Results and the
-  optional API key stay in memory; the key is never saved or exported.
+  page stores the explicit IP baseline plus a privacy-safe last-run summary
+  containing only check statuses, an error count and a timestamp. Full results
+  and the optional API key stay in memory; the key is never saved or exported.
 - The DNS test observes resolvers reached by this browser through bash.ws. It is
   not a complete system-wide DNS leak test, and browser DoH, cached answers,
   split DNS, VPN configuration and other applications are outside its scope.
 - Network tools send only the values entered into the active tool: the IP
-  address to IPWhois/IPQuery and RDAP, the DNS name to Cloudflare DoH, or the
-  HTTPS URL to the endpoint origin. Tool results stay in page memory and are
-  never stored or exported automatically.
+  address to the selected intelligence provider and RDAP, the DNS name to the
+  selected Cloudflare or Google DoH endpoint, or the HTTPS URL to the endpoint
+  origin. Google DoH requires an optional host permission that is requested when
+  selected. Tool results stay in page memory and are never stored or exported
+  automatically.
 - The endpoint checker requests an optional host permission for the exact HTTPS
   origin entered. No request is made when the permission is denied. It performs
   HEAD or GET requests only; it does not perform raw TCP scans, SYN probes or
@@ -167,7 +187,7 @@ modules/
     cidr.js                   CIDR parsing, prefix conversion and breakdown
     http.js                   timed JSON/endpoint fetch with bounded headers
     lookup.js                 stateless arbitrary-IP provider + RDAP lookup
-    dns.js                    Cloudflare DoH record and PTR lookup
+    dns.js                    Cloudflare/Google DoH record and PTR lookup
     rdap.js                   RDAP routing, normalization and field extraction
     endpoint.js               HTTPS URL validation and endpoint checks
     format.js                 plain-text summaries for every tool
@@ -201,6 +221,31 @@ modules/
     runner.js                 privacy orchestration without an aggregate score
     report.js                 exportable plain-text privacy report
     format.js                 privacy labels, candidate and provider formatting
+  settings/
+    preferences.js            versioned preferences, copy format, provider mappings
+    store.js                  read/write/reset preferences + appearance mirror
+    activity.js               privacy-safe last diagnostics/privacy summaries
+  ui/
+    copy.js                   preference-aware clipboard formatting and buttons
+ui/
+  theme-init.js               pre-paint theme and density bootstrap
+  tokens.css                  shared light/dark/compact design tokens
+  base.css                    shell, navigation, cards, forms, toasts, dialogs
+  icons.js                    inline SVG icons
+  toast.js                    accessible notification region
+  dialog.js                   accessible confirmation dialog
+  shell.js                    shared navigation injection and preference wiring
+dashboard/
+  overview.html               reusable network summary cards
+  overview.js                 live address, intelligence and activity summary
+  identity.html               full network identity details
+  identity.js                 detailed address/location/provider rendering
+  shared.js                   dashboard preference, copy and activity helpers
+  dashboard.css               dashboard-only responsive styles
+settings/
+  settings.html               appearance, display, copy, provider and data controls
+  settings.js                 auto-save, provider permissions, monitoring and data
+  settings.css                settings-only responsive styles
 popup/
   popup.html                  dashboard markup
   popup.css                   380 px scrollable light/dark styles
@@ -217,9 +262,9 @@ privacy/
   privacy.css                 responsive light/dark dashboard styles
   privacy.js                  controls, optional permission, rendering and export
 history/
-  history.html                local change timeline and settings
+  history.html                local change timeline (settings link)
   history.css                 responsive light/dark history styles
-  history.js                  history loading, filtering, export, deletion and settings
+  history.js                  history loading, filtering, export and deletion
 network-tools/
   network-tools.html          searchable utilities page
   network-tools.css           responsive light/dark tool styles
@@ -320,10 +365,11 @@ network request is made just to create a record.
 - **Change detection:** IPv4-only, IPv6-only, simultaneous IPv4+IPv6, ISP, ASN
   and multiple-field changes are distinguished. `deriveChangeStatus` is a pure
   function and is covered separately from storage.
-- **Monitoring:** manual by default. The 5/15/30/60 minute modes create one
-  stable `my-ip-monitor` alarm with both `delayInMinutes` and `periodInMinutes`.
-  The background reconciles the alarm on startup/install, settings changes and
-  event-page wakeups. There is no `setInterval` fallback.
+- **Monitoring:** manual by default. The 5/15/30/60 minute modes are configured
+  in Settings and create one stable `my-ip-monitor` alarm with both
+  `delayInMinutes` and `periodInMinutes`. The background reconciles the alarm on
+  startup/install, settings changes and event-page wakeups. There is no
+  `setInterval` fallback.
 - **Notifications:** opt-in and permission-gated. One observation produces at
   most one notification containing all applicable events. Initial observations
   are silent; a stored record signature and 10-minute cooldown suppress repeats.
@@ -356,11 +402,12 @@ returned by the named service, and has a copy action. Tool results are not store
 - **IP validator:** validates IPv4/IPv6 syntax and classifies the address as
   public, private, loopback, link-local or reserved, with a reason and source
   range. IPv4-mapped IPv6 addresses classify using their embedded IPv4 address.
-- **DNS lookup:** queries Cloudflare DNS-over-HTTPS for A, AAAA, MX, TXT, NS,
-  CNAME, SOA and PTR records. It displays the question, provider, RCODE, records
-  and TTL when supplied. NXDOMAIN, malformed responses and HTTP/rate-limit errors
-  are explicit. DoH results can differ from the system resolver because of caches,
-  split DNS, filtering or resolver policy.
+- **DNS lookup:** queries Cloudflare or Google Public DNS-over-HTTPS, as selected
+  in Settings, for A, AAAA, MX, TXT, NS, CNAME, SOA and PTR records. It displays
+  the question, provider, RCODE, records and TTL when supplied. NXDOMAIN,
+  malformed responses and HTTP/rate-limit errors are explicit. DoH results can
+  differ from the system resolver because of caches, split DNS, filtering or
+  resolver policy.
 - **Reverse DNS:** converts a valid IPv4 or IPv6 address to its `in-addr.arpa` or
   `ip6.arpa` name and queries PTR records through the same DoH provider.
 - **WHOIS/RDAP:** validates the address, routes through `rdap.org`, follows the
@@ -376,9 +423,12 @@ returned by the named service, and has a copy action. Tool results are not store
 
 ### Message protocol
 
-Phase 6 adds no background messages. The network tools page performs its own
-user-initiated DoH, RDAP and endpoint requests and uses only the existing
-`ip:get` message for the current-address card.
+Phase 7 adds no background messages; the protocol remains version 3. The
+network tools page performs its own user-initiated DoH, RDAP and endpoint
+requests and uses only the existing `ip:get` message for the current-address
+card. Dashboard and Settings pages use the existing `ip:get` and
+`history:settings:get` / `history:settings:set` messages and read general
+preferences directly from `storage.local`.
 
 Request:
 
@@ -481,9 +531,29 @@ Rules:
 | `lastResult` | legacy v1 address key, read once and removed after migration |
 | `ipIntel` | latest intelligence attempt + last successful intelligence |
 | `intelProviderCooldowns` | provider id → cooldown expiry timestamp |
-| `settings` | **reserved** for future network/user preferences; not written yet |
+| `settings` | versioned theme, density, dashboard, copy and provider preferences |
+| `lastDiagnosticsSummary` | privacy-safe summary of the last diagnostics run |
+| `lastPrivacySummary` | privacy-safe summary of the last privacy run |
+| `privacyBaseline` | explicit saved IPv4/IPv6 privacy baseline |
 | `ipHistory` | local history records + notification dedupe/cooldown state |
 | `historySettings` | monitoring, notifications and retention preferences |
+
+General preference record:
+
+```js
+{
+  schemaVersion: 1,
+  theme: "system" | "light" | "dark",
+  density: "expanded" | "compact",
+  refreshInterval: 0 | 30 | 60 | 300 | 900,
+  preferredIp: "auto" | "ipv4" | "ipv6",
+  sections: { publicIp, isp, location, asn, connectivity, latency, diagnostics, privacy },
+  copy: { showButtons: true, format: "value" | "labeled" | "json" },
+  intelligenceProvider: "auto" | "ipwhois" | "ipquery",
+  dnsProvider: "cloudflare" | "google",
+  updatedAt: 1700000000000
+}
+```
 
 History settings:
 
@@ -502,6 +572,11 @@ History settings:
   updatedAt: 1700000000000
 }
 ```
+
+Resetting settings restores general, provider, monitoring, notification and
+retention defaults. It deliberately preserves IP history and the privacy
+baseline. Clearing local data is a separate, destructive action with its own
+confirmation.
 
 History:
 
@@ -542,7 +617,7 @@ Requires Node 20+ (tested on Node 24) and Firefox 112+ to load the extension.
 ```sh
 npm test        # node:test suite (unit + integration, no dependencies)
 npm run lint    # web-ext lint (npx web-ext)
-npm run build   # dist/my-ip-1.6.0.xpi
+npm run build   # dist/my-ip-1.7.0.xpi
 npm run icons   # regenerate icons (only if the generator changes)
 ```
 
@@ -590,6 +665,15 @@ The test suite covers:
 - arbitrary-IP provider fallback, RDAP-only success and total failure
 - network tools page structure, all field IDs, local assets, no inline scripts,
   search/loading/error/copy controls and packaging
+- preference schema validation, nested merging, copy formats, provider mappings,
+  appearance mirrors, storage failures and change subscriptions
+- privacy-safe diagnostics/privacy summaries, sensitive-field exclusion, save,
+  read and clear paths
+- dashboard overview/identity structure, reusable cards, shared navigation,
+  settings controls, theme/density tokens, focus styles and responsive rules
+- intelligence provider filtering, selected-provider cache reuse and safe
+  fallback when preferences are unavailable
+- Cloudflare/Google DoH provider selection and custom endpoint compatibility
 - manifest integrity (version sync, permissions, referenced files, no inline
   scripts) and diagnostics/privacy/history/network-tools packaging
 
@@ -599,122 +683,138 @@ These need a real browser and are not run in Termux:
 
 1. Load `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** →
    select `manifest.json`.
-2. IPv4-only network: IPv4 is shown, IPv6 says **Not available**, status is
+2. Open **Dashboard**. Confirm every section uses the shared navigation and
+   that the Overview and Network Identity pages show different levels of detail.
+3. In **Settings**, switch between system, light and dark themes, toggle compact
+   density, hide a dashboard card, change the preferred address order and copy
+   format. Reload all pages and confirm the choices persist.
+4. Confirm the popup remains compact at 380 px and that its Dashboard and
+   Settings links open the correct pages. Check a narrow desktop window and
+   Firefox Android. Android may expose fewer page/tab APIs; anchor navigation
+   must remain usable when the tabs API is absent.
+5. Return to the overview after a diagnostics or privacy run and confirm the
+   Latency, Diagnostics and Privacy cards show the saved summary without storing
+   addresses, resolvers, keys or report text.
+6. IPv4-only network: IPv4 is shown, IPv6 says **Not available**, status is
    "IPv4".
-3. Dual-stack: both addresses are shown, status is "IPv4 + IPv6".
-4. Confirm the Location and Network Provider sections match the primary address
+7. Dual-stack: both addresses are shown, status is "IPv4 + IPv6".
+8. Confirm the Location and Network Provider sections match the primary address
    and show **Not available** for fields the provider omits.
-5. Offline: error notice, no invented addresses or intelligence.
-6. Reconnect and click **Refresh**: both address and intelligence values update.
-7. Wait 60 s and reopen the popup: a new address check runs while the 1 h
+9. Offline: error notice, no invented addresses or intelligence.
+10. Reconnect and click **Refresh**: both address and intelligence values update.
+11. Wait 60 s and reopen the popup: a new address check runs while the 1 h
    intelligence cache may still be used (the Information section shows cached).
-8. Click **Copy** on IPv4, IPv6, ISP and ASN, then **Copy report** and paste the
+12. Click **Copy** on IPv4, IPv6, ISP and ASN, then **Copy report** and paste the
    report. Confirm unavailable fields are written as "Not available".
-9. Deny clipboard access (or call from a context without user activation): the
+13. Deny clipboard access (or call from a context without user activation): the
    button reports "Copy failed" rather than "Copied".
-10. Open two popups quickly: only one address pair and one intelligence request
+14. Open two popups quickly: only one address pair and one intelligence request
     appear in the Network panel.
-11. If a provider is rate-limited, confirm the cooldown notice/retry time and
+15. If a provider is rate-limited, confirm the cooldown notice/retry time and
     that the fallback source is named.
-12. Open **Diagnostics** from the popup footer. Confirm it opens in a new tab
+16. Open **Diagnostics** from the popup footer. Confirm it opens in a new tab
     and that **Run Diagnostics** completes connectivity and HTTP latency.
-13. On an IPv4-only network, confirm IPv6 is **Unavailable**, the internet is
+17. On an IPv4-only network, confirm IPv6 is **Unavailable**, the internet is
     still reachable, and the overall status is **Degraded**, not offline.
-14. Disconnect the network and run diagnostics: confirm **Offline**, no latency
+18. Disconnect the network and run diagnostics: confirm **Offline**, no latency
     or speed values are invented, and the report includes endpoint errors.
-15. Enable the optional download and/or upload test. Confirm progress, actual
+19. Enable the optional download and/or upload test. Confirm progress, actual
     byte counts, Mbps values, data usage, and that **Cancel Test** stops the
     active transfer.
-16. Export the report and confirm timestamps, endpoint results, latency
+20. Export the report and confirm timestamps, endpoint results, latency
     statistics, speed results or **Not run (optional)**, and error details.
-17. In Firefox's Network panel, confirm the diagnostics page makes only the
+21. In Firefox's Network panel, confirm the diagnostics page makes only the
     listed ipify/Cloudflare requests and does not request personal files.
-18. Open **Privacy** from the popup footer. Confirm it opens in a new tab and
+22. Open **Privacy** from the popup footer. Confirm it opens in a new tab and
     **Run Privacy Check** asks for the optional bash.ws host permission.
-19. On a browser with working WebRTC, confirm public and private ICE candidates
+23. On a browser with working WebRTC, confirm public and private ICE candidates
     are distinguished and a public address that differs from the primary lookup
     is **Failed**. On a browser without `RTCPeerConnection`, confirm WebRTC is
     **Not tested**, not a fabricated pass.
-20. Allow the optional DNS permission and confirm resolver organization/ASN
+24. Allow the optional DNS permission and confirm resolver organization/ASN
     attribution and the limited-test disclosure. Deny it and confirm the DNS
     card says **Not tested** with no request to bash.ws.
-21. Disconnect the network and run the privacy check: confirm **Offline**, no
+25. Disconnect the network and run the privacy check: confirm **Offline**, no
     candidate or resolver data is invented, and the other cards are explicit.
-22. Save a baseline, change networks if possible, and confirm the indicator card
+26. Save a baseline, change networks if possible, and confirm the indicator card
     reports a changed baseline without claiming that a VPN is active.
-23. Select ipapi.is without a key and confirm the reputation result is
+27. Select ipapi.is without a key and confirm the reputation result is
     **Inconclusive** and no keyless request is sent. Add a key, run again, and
     confirm the request uses an Authorization header while the exported report
     contains no key.
-24. Trigger a provider failure (for example, block IPQuery) and confirm the
+28. Trigger a provider failure (for example, block IPQuery) and confirm the
     other checks remain visible and the affected result is **Inconclusive**.
-25. Export the privacy report and confirm statuses, provider attribution,
+29. Export the privacy report and confirm statuses, provider attribution,
     timestamps, limitations and **No security score is calculated**.
-26. Open **History** from the popup footer. Confirm the current record, previous
+30. Open **History** from the popup footer. Confirm the current record, previous
     addresses, ISP/ASN and timestamps are shown. Click **Check now** twice
     without changing networks and confirm no duplicate row is added.
-27. Change networks or use a VPN endpoint, click **Check now**, and confirm the
+31. Change networks or use a VPN endpoint, click **Check now**, and confirm the
     new row has the correct change status and details. Test search and each
     filter, including ISP/ASN/IPv4/IPv6 changes.
-28. Select one or more rows and export selected CSV/JSON; then export the full
+32. Select one or more rows and export selected CSV/JSON; then export the full
     history. Confirm real values, timestamps, change summaries and record IDs,
     and that no key or unrelated browsing data appears.
-29. Set monitoring to 5 minutes and confirm the settings show an alarm-backed
-    interval. Reload or reopen the extension and confirm the alarm is
-    reconciled. In manual mode confirm the alarm is removed.
-30. Enable notifications, grant the optional permission, and trigger an IP or
-    ISP change. Confirm one combined notification appears. Repeat quickly and
-    confirm the cooldown suppresses spam; disable notifications and confirm no
-    further alerts.
-31. Set a low record cap and short retention, then confirm old records are
-    pruned without breaking the page. Delete selected records and clear all
-    history; confirm settings and monitoring remain unchanged.
-32. Simulate a storage failure (for example, block extension storage or use a
+33. In **Settings**, set monitoring to 5 minutes and confirm the state shows an
+    alarm-backed interval. Reload or reopen the extension and confirm the alarm
+    is reconciled. In manual mode confirm the alarm is removed.
+34. In **Settings**, enable notifications, grant the optional permission, and
+    trigger an IP or ISP change. Confirm one combined notification appears.
+    Repeat quickly and confirm the cooldown suppresses spam; disable
+    notifications and confirm no further alerts.
+35. In **Settings**, set a low record cap and short retention, then confirm old
+    records are pruned without breaking the History page. Delete selected
+    records and clear all history from History; confirm Settings and monitoring
+    remain unchanged. Test **Reset settings** and confirm it preserves history
+    and the privacy baseline, while **Clear all local data** removes both.
+36. Simulate a storage failure (for example, block extension storage or use a
     constrained quota) and confirm the page reports a storage warning while
     still showing any available records and the live IP dashboard still works.
-33. Open **Tools** from the popup footer. Confirm the page opens in a new tab,
+37. Open **Tools** from the popup footer. Confirm the page opens in a new tab,
     search filters the tool tabs, clearing search restores them, and every tool
     has **How to use**, loading, error and copy states.
-34. In **IP lookup**, click **Check my current IP** and confirm the current IPv4
+38. In **IP lookup**, click **Check my current IP** and confirm the current IPv4
     and IPv6 values are shown separately. Use each available address button and
     confirm the lookup marks whether it matches the current connection.
-35. Look up `8.8.8.8` and `2001:4860:4860::8888`. Confirm location, ISP/ASN,
+39. Look up `8.8.8.8` and `2001:4860:4860::8888`. Confirm location, ISP/ASN,
     network range, RDAP organization/registration fields and copy output. Confirm
     missing fields say **Not available** and the popup profile is unchanged.
-36. In **Subnet calculator**, test `192.168.1.10` with `255.255.255.0`,
+40. In **Subnet calculator**, test `192.168.1.10` with `255.255.255.0`,
     `192.168.1.10/24`, `/31`, `/32`, `/0`, an invalid mask and conflicting CIDR
     and mask inputs. Confirm the arithmetic, notes and validation errors.
-37. In **CIDR calculator**, test `10.20.30.40/22`, convert the prefix to mask and
+41. In **CIDR calculator**, test `10.20.30.40/22`, convert the prefix to mask and
     wildcard, split `10.0.0.0/8` to `/10`, and split `0.0.0.0/0` to `/32`.
     Confirm only 256 rows are shown and the truncation note appears.
-38. In **IP validator**, test public, private, loopback, link-local and reserved
+42. In **IP validator**, test public, private, loopback, link-local and reserved
     IPv4 and IPv6 addresses, including `::ffff:192.168.1.1`. Confirm invalid input
     is rejected without a classification.
-39. In **DNS lookup**, test A, AAAA, MX, TXT, NS, CNAME, SOA and PTR for real
+43. In **DNS lookup**, test A, AAAA, MX, TXT, NS, CNAME, SOA and PTR for real
     names. Confirm the query, provider, records and TTLs are shown. Test an
-    NXDOMAIN name and an invalid name; confirm the errors are explicit.
-40. In **Reverse DNS**, test `8.8.8.8`, an IPv6 address and an address without a
+    NXDOMAIN name and an invalid name; confirm the errors are explicit. Select
+    Google Public DNS in Settings, confirm the optional permission request, and
+    repeat a lookup; deny it once and confirm Cloudflare remains selected.
+44. In **Reverse DNS**, test `8.8.8.8`, an IPv6 address and an address without a
     PTR record. Confirm the generated PTR name and no-record state are correct.
-41. In **WHOIS/RDAP**, test `8.8.8.8`, `1.1.1.1`, `193.0.0.1` and
+45. In **WHOIS/RDAP**, test `8.8.8.8`, `1.1.1.1`, `193.0.0.1` and
     `200.160.2.3`. Confirm registry routing, range, organization, dates, status,
     CIDRs and copy output. Confirm an address without registration data reports a
     not-found error, not fabricated fields.
-42. In **Endpoint checker**, test `https://example.com`, an endpoint with a
+46. In **Endpoint checker**, test `https://example.com`, an endpoint with a
     non-default port and path, a 404 endpoint and a HEAD-rejecting endpoint.
     Confirm the host-permission prompt names only the entered origin, status,
     latency, final URL and headers are shown, and GET is suggested when needed.
-43. Deny the endpoint host permission and confirm no request is made. Confirm
+47. Deny the endpoint host permission and confirm no request is made. Confirm
     `http://` input is rejected and the page states that this is not a TCP port
     scanner.
-44. In Firefox's Network panel, confirm tool requests go only to the listed
+48. In Firefox's Network panel, confirm tool requests go only to the listed
     services/endpoint; confirm tool results do not appear in storage or history.
     Test copy success and clipboard denial for at least one tool.
 
 ## Install and distribution
 
-1. Open `about:debugging#/runtime/this-firefox`.
-2. Click **Load Temporary Add-on…** and select `manifest.json` or the `.xpi`.
-3. The add-on is removed when Firefox restarts.
+49. Open `about:debugging#/runtime/this-firefox`.
+50. Click **Load Temporary Add-on…** and select `manifest.json` or the `.xpi`.
+51. The add-on is removed when Firefox restarts.
 
 For a permanent install the `.xpi` must be signed. Submit the packaged file at
 <https://addons.mozilla.org/developers/> as an **unlisted** add-on (free) and
