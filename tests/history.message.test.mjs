@@ -53,6 +53,16 @@ function makeHistory(overrides = {}) {
       calls.push(["deleteRecords", ids]);
       return { deleted: ids.length, history: historyData, error: null };
     },
+    async importRecords(records) {
+      calls.push(["importRecords", records]);
+      return {
+        imported: records.length,
+        skipped: 0,
+        total: records.length,
+        history: historyData,
+        error: null
+      };
+    },
     async clearHistory() {
       calls.push(["clearHistory"]);
       return { cleared: true, error: null };
@@ -72,10 +82,10 @@ function makeHandler(history = makeHistory()) {
   });
 }
 
-test("history list returns records and settings with protocol 3", async () => {
+test("history list returns records and settings with protocol 4", async () => {
   const response = await makeHandler()({ type: "history:list" }, sender);
   assert.equal(response.ok, true);
-  assert.equal(response.meta.protocolVersion, 3);
+  assert.equal(response.meta.protocolVersion, 4);
   assert.equal(response.data.records.length, 1);
   assert.equal(response.data.settings.monitoring, "manual");
 });
@@ -124,6 +134,43 @@ test("history delete validates IDs and forwards the allowed list", async () => {
     assert.equal(invalid.ok, false);
     assert.equal(invalid.error.code, "INVALID_MESSAGE");
   }
+});
+
+test("history import validates record arrays and forwards normalized candidates", async () => {
+  const history = makeHistory();
+  const handler = makeHandler(history);
+  const records = [historyData.records[0]];
+
+  const response = await handler({ type: "history:import", payload: { records } }, sender);
+  assert.equal(response.ok, true);
+  assert.equal(response.data.imported, 1);
+  assert.deepEqual(history.calls[0], ["importRecords", records]);
+
+  for (const payload of [{}, { records: "nope" }, { records: [null] }, { records: [{}, "x"] }]) {
+    const invalid = await handler({ type: "history:import", payload }, sender);
+    assert.equal(invalid.ok, false);
+    assert.equal(invalid.error.code, "INVALID_MESSAGE");
+  }
+});
+
+test("history import reports invalid background data as INVALID_MESSAGE", async () => {
+  const history = makeHistory({
+    async importRecords() {
+      return {
+        imported: 0,
+        skipped: 0,
+        total: 0,
+        history: null,
+        error: { code: "TOO_MANY_RECORDS", message: "Too many records." }
+      };
+    }
+  });
+  const response = await makeHandler(history)(
+    { type: "history:import", payload: { records: [historyData.records[0]] } },
+    sender
+  );
+  assert.equal(response.ok, false);
+  assert.equal(response.error.code, "INVALID_MESSAGE");
 });
 
 test("history clear works and invalid payloads are rejected", async () => {

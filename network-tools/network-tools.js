@@ -456,7 +456,13 @@ async function checkCurrentIp() {
 
   try {
     if (!api?.runtime?.sendMessage) throw new Error("The extension runtime is unavailable.");
-    const response = await api.runtime.sendMessage({ type: "ip:get", payload: {} });
+    const response = await api.runtime.sendMessage({
+      type: "ip:get",
+      payload: {
+        recordHistory: false,
+        includeIntelligence: false
+      }
+    });
     if (!response?.ok) {
       throw new Error(response?.error?.message ?? "The current-IP request failed.");
     }

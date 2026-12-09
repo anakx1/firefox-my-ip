@@ -8,11 +8,13 @@ import {
   formatHistoryTime
 } from "../modules/history/format.js";
 import { historyExportFilename, toCsv, toJson } from "../modules/history/export.js";
+import { MAX_IMPORT_CHARS, parseHistoryImport } from "../modules/history/import.js";
 import { showConfirm } from "../ui/dialog.js";
 import { showToast } from "../ui/toast.js";
 
 const api = globalThis.browser ?? globalThis.chrome;
 const REQUEST_TIMEOUT_MS = 30_000;
+const SEARCH_RENDER_DEBOUNCE_MS = 120;
 
 const els = {
   status: document.getElementById("status"),
@@ -34,6 +36,8 @@ const els = {
   exportSelectedJson: document.getElementById("export-selected-json"),
   exportAllCsv: document.getElementById("export-all-csv"),
   exportAllJson: document.getElementById("export-all-json"),
+  importHistory: document.getElementById("import-history"),
+  importFile: document.getElementById("import-file"),
   historyBody: document.getElementById("history-body"),
   historyEmpty: document.getElementById("history-empty"),
   updated: document.getElementById("updated"),
@@ -43,6 +47,7 @@ const els = {
 let allRecords = [];
 let selected = new Set();
 let busy = false;
+let searchRenderTimer = null;
 
 function announce(text) {
   if (els.live) els.live.textContent = text;
@@ -360,6 +365,77 @@ function exportRecords(format, selection) {
   announce(`Exported ${records.length} history record${records.length === 1 ? "" : "s"}.`);
 }
 
+async function importHistory(event) {
+  const input = event.currentTarget;
+  const file = input.files?.[0] ?? null;
+  input.value = "";
+  if (!file || busy) return;
+
+  if (Number(file.size) > MAX_IMPORT_CHARS) {
+    setStatus("Import error", "error");
+    showToast("The selected history file is too large", { kind: "error" });
+    announce("The selected history file is too large.");
+    return;
+  }
+
+  let parsed;
+  try {
+    parsed = parseHistoryImport(await file.text());
+  } catch {
+    setStatus("Import error", "error");
+    showToast("The selected history file could not be read", { kind: "error" });
+    announce("The selected history file could not be read.");
+    return;
+  }
+
+  if (!parsed.ok) {
+    setStatus("Import error", "error");
+    showToast(parsed.error.message, { kind: "error" });
+    announce(parsed.error.message);
+    return;
+  }
+
+  const skippedNote =
+    parsed.skipped > 0
+      ? ` ${parsed.skipped} invalid or duplicate record${parsed.skipped === 1 ? "" : "s"} will be skipped.`
+      : "";
+  const confirmed = await showConfirm({
+    title: "Import history records?",
+    message: `Import ${parsed.records.length} valid history record${
+      parsed.records.length === 1 ? "" : "s"
+    }?${skippedNote} Existing records with the same ID are kept.`,
+    confirmLabel: "Import records"
+  });
+  if (!confirmed) return;
+
+  busy = true;
+  els.importHistory.disabled = true;
+  setStatus("Importing…", "loading");
+  announce("Importing history records.");
+
+  try {
+    const { data } = await send("history:import", { records: parsed.records });
+    await load();
+    setStatus("Imported", "ok");
+    const imported = Number.isFinite(data.imported) ? data.imported : 0;
+    const skipped = Number.isFinite(data.skipped) ? data.skipped : 0;
+    const message = `${imported} history record${imported === 1 ? "" : "s"} imported${
+      skipped > 0 ? `; ${skipped} skipped` : ""
+    }`;
+    showToast(message, { kind: "success" });
+    announce(`${message}.`);
+  } catch (error) {
+    setStatus("Import error", "error");
+    showToast(error instanceof Error ? error.message : "History could not be imported", {
+      kind: "error"
+    });
+    announce("History could not be imported.");
+  } finally {
+    busy = false;
+    els.importHistory.disabled = false;
+  }
+}
+
 function updateSelectionFromVisible() {
   const visible = filteredRecords();
   if (els.selectAll.checked) {
@@ -370,7 +446,15 @@ function updateSelectionFromVisible() {
   renderTable();
 }
 
-els.search.addEventListener("input", () => renderTable());
+function scheduleTableRender() {
+  if (searchRenderTimer !== null) clearTimeout(searchRenderTimer);
+  searchRenderTimer = setTimeout(() => {
+    searchRenderTimer = null;
+    renderTable();
+  }, SEARCH_RENDER_DEBOUNCE_MS);
+}
+
+els.search.addEventListener("input", scheduleTableRender);
 els.filter.addEventListener("change", () => renderTable());
 els.selectAll.addEventListener("change", updateSelectionFromVisible);
 els.deleteSelected.addEventListener("click", () => void deleteSelected());
@@ -380,5 +464,15 @@ els.exportSelectedCsv.addEventListener("click", () => exportRecords("csv", "sele
 els.exportSelectedJson.addEventListener("click", () => exportRecords("json", "selected"));
 els.exportAllCsv.addEventListener("click", () => exportRecords("csv", "complete"));
 els.exportAllJson.addEventListener("click", () => exportRecords("json", "complete"));
+els.importHistory.addEventListener("click", () => {
+  if (!busy) els.importFile.click();
+});
+els.importFile.addEventListener("change", (event) => void importHistory(event));
+globalThis.addEventListener?.("pagehide", () => {
+  if (searchRenderTimer !== null) {
+    clearTimeout(searchRenderTimer);
+    searchRenderTimer = null;
+  }
+});
 
 void load();

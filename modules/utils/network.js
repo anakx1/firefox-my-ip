@@ -1,5 +1,6 @@
 "use strict";
 
+import { readTextLimited } from "./body.js";
 import { AppError, ErrorCode } from "./errors.js";
 
 export const DEFAULT_TIMEOUT_MS = 8_000;
@@ -74,15 +75,15 @@ export function createNetwork({
           });
         }
 
-        const text = await response.text();
-        if (typeof text !== "string" || text.length === 0 || text.length > maxResponseChars) {
+        const body = await readTextLimited(response, maxResponseChars);
+        if (!body.ok) {
           throw new AppError(ErrorCode.INVALID_RESPONSE, {
-            details: { reason: "empty-or-oversized-body", length: typeof text === "string" ? text.length : null }
+            details: { reason: "empty-or-oversized-body", cause: body.reason, length: body.length }
           });
         }
 
         try {
-          return JSON.parse(text);
+          return JSON.parse(body.text);
         } catch (error) {
           throw new AppError(ErrorCode.INVALID_RESPONSE, { cause: error, details: { reason: "invalid-json" } });
         }

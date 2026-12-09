@@ -8,10 +8,11 @@ export const HISTORY_TYPES = Object.freeze([
   "history:list",
   "history:clear",
   "history:delete",
+  "history:import",
   "history:settings:get",
   "history:settings:set"
 ]);
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 function isPlainObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -31,7 +32,13 @@ function success(data) {
 
 function validateHistoryPayload(type, payload) {
   if (payload !== undefined && !isPlainObject(payload)) return false;
-  if (type !== "history:delete" && type !== "history:settings:set") return true;
+  if (
+    type !== "history:delete" &&
+    type !== "history:import" &&
+    type !== "history:settings:set"
+  ) {
+    return true;
+  }
   if (!isPlainObject(payload)) return false;
 
   if (type === "history:delete") {
@@ -39,6 +46,13 @@ function validateHistoryPayload(type, payload) {
     return payload.ids.every(
       (id) => typeof id === "string" && id.length > 0 && id.length <= 100
     );
+  }
+
+  if (type === "history:import") {
+    if (!Array.isArray(payload.records) || payload.records.length > RETENTION_LIMITS.maxRecords) {
+      return false;
+    }
+    return payload.records.every(isPlainObject);
   }
 
   return isPlainObject(payload.settings);
@@ -62,6 +76,17 @@ async function handleHistory(type, payload, history) {
     const data = await history.deleteRecords(payload.ids);
     if (data.error) {
       throw new AppError(ErrorCode.STORAGE_ERROR, { message: data.error.message });
+    }
+    return success(data);
+  }
+  if (type === "history:import") {
+    const data = await history.importRecords(payload.records);
+    if (data.error) {
+      const code =
+        data.error.code === "TOO_MANY_RECORDS" || data.error.code === "INVALID_RECORD"
+          ? ErrorCode.INVALID_MESSAGE
+          : ErrorCode.STORAGE_ERROR;
+      throw new AppError(code, { message: data.error.message });
     }
     return success(data);
   }
@@ -127,12 +152,34 @@ export function createMessageHandler({ getResult, history, runtimeId, logger = (
     if (payload && "force" in payload && typeof payload.force !== "boolean") {
       return Promise.resolve(failure(ErrorCode.INVALID_MESSAGE, "The force flag must be a boolean."));
     }
+    if (
+      payload &&
+      "recordHistory" in payload &&
+      typeof payload.recordHistory !== "boolean"
+    ) {
+      return Promise.resolve(
+        failure(ErrorCode.INVALID_MESSAGE, "The recordHistory flag must be a boolean.")
+      );
+    }
+    if (
+      payload &&
+      "includeIntelligence" in payload &&
+      typeof payload.includeIntelligence !== "boolean"
+    ) {
+      return Promise.resolve(
+        failure(ErrorCode.INVALID_MESSAGE, "The includeIntelligence flag must be a boolean.")
+      );
+    }
 
-    const force = payload?.force === true;
+    const options = { force: payload?.force === true };
+    if (payload && "recordHistory" in payload) options.recordHistory = payload.recordHistory;
+    if (payload && "includeIntelligence" in payload) {
+      options.includeIntelligence = payload.includeIntelligence;
+    }
 
     return (async () => {
       try {
-        const output = await getResult({ force });
+        const output = await getResult(options);
         if (!isPlainObject(output) || !isPlainObject(output.result)) {
           throw new AppError(ErrorCode.INTERNAL);
         }

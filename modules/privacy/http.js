@@ -1,6 +1,7 @@
 "use strict";
 
 import { createAbortScope } from "../diagnostics/probe.js";
+import { readTextLimited } from "../utils/body.js";
 
 const DEFAULT_TIMEOUT_MS = 8_000;
 const DEFAULT_MAX_CHARS = 200_000;
@@ -122,18 +123,8 @@ export async function fetchText({
       );
     }
 
-    if (typeof response.text !== "function") {
-      return failed(
-        HTTP_STATUS.INVALID_RESPONSE,
-        startedAt,
-        response.status,
-        STATUS_MESSAGES[HTTP_STATUS.INVALID_RESPONSE],
-        now
-      );
-    }
-
-    const text = await response.text();
-    if (typeof text !== "string" || text.length === 0 || text.length > maxChars) {
+    const body = await readTextLimited(response, maxChars);
+    if (!body.ok) {
       return failed(
         HTTP_STATUS.INVALID_RESPONSE,
         startedAt,
@@ -148,7 +139,7 @@ export async function fetchText({
       status: HTTP_STATUS.OK,
       httpStatus: Number.isFinite(response.status) ? response.status : 200,
       elapsedMs: Math.max(0, now() - startedAt),
-      text,
+      text: body.text,
       data: null,
       error: null
     };

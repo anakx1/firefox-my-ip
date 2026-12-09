@@ -241,6 +241,101 @@ export function createHistoryStore({ area, now = Date.now, onError = () => {} } 
       });
     },
 
+    async importRecords(records, { retention = DEFAULT_RETENTION } = {}) {
+      return serialized(async () => {
+        const input = Array.isArray(records) ? records : null;
+        if (!input) {
+          return {
+            imported: 0,
+            skipped: 0,
+            total: 0,
+            history: null,
+            error: { code: "INVALID_RECORD", message: "Imported history records are invalid." }
+          };
+        }
+        if (input.length > RETENTION_LIMITS.maxRecords) {
+          return {
+            imported: 0,
+            skipped: 0,
+            total: input.length,
+            history: null,
+            error: {
+              code: "TOO_MANY_RECORDS",
+              message: `A history import may contain at most ${RETENTION_LIMITS.maxRecords} records.`
+            }
+          };
+        }
+
+        let read;
+        try {
+          read = await readHistoryUnsafe();
+        } catch (error) {
+          onError(error);
+          return {
+            imported: 0,
+            skipped: input.length,
+            total: input.length,
+            history: null,
+            error: storageError()
+          };
+        }
+
+        const existingIds = new Set(read.history.records.map((record) => record.id));
+        const importedRecords = [];
+        let skipped = 0;
+
+        for (const raw of input) {
+          const record = normalizeHistoryRecord(raw, now());
+          if (!record || existingIds.has(record.id)) {
+            skipped += 1;
+            continue;
+          }
+          existingIds.add(record.id);
+          importedRecords.push(record);
+        }
+
+        if (importedRecords.length === 0) {
+          return {
+            imported: 0,
+            skipped,
+            total: input.length,
+            history: read.history,
+            error: null
+          };
+        }
+
+        const next = pruneHistory(
+          {
+            ...read.history,
+            records: [...importedRecords, ...read.history.records],
+            updatedAt: now()
+          },
+          retention,
+          now()
+        );
+        const write = await writeHistoryUnsafe(next);
+        if (!write.history) {
+          return {
+            imported: 0,
+            skipped: input.length,
+            total: input.length,
+            history: read.history,
+            error: write.error
+          };
+        }
+
+        const retainedIds = new Set(write.history.records.map((record) => record.id));
+        const imported = importedRecords.filter((record) => retainedIds.has(record.id)).length;
+        return {
+          imported,
+          skipped: input.length - imported,
+          total: input.length,
+          history: write.history,
+          error: null
+        };
+      });
+    },
+
     async clearHistory() {
       return serialized(async () => {
         try {

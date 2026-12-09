@@ -32,7 +32,7 @@ test("a valid request returns a success envelope", async () => {
 
   assert.equal(response.ok, true);
   assert.deepEqual(response.data, sampleResult);
-  assert.equal(response.meta.protocolVersion, 3);
+  assert.equal(response.meta.protocolVersion, 4);
   assert.equal(response.meta.requestId, "req-1");
 });
 
@@ -47,6 +47,33 @@ test("force is forwarded to the request manager", async () => {
   await handler({ type: "ip:get", payload: {} }, sender);
 
   assert.deepEqual(seen, [{ force: true }, { force: false }]);
+});
+
+test("history and intelligence side-effect flags are validated and forwarded", async () => {
+  const seen = [];
+  const handler = handlerWith(async (options) => {
+    seen.push(options);
+    return { result: sampleResult, meta: {} };
+  });
+
+  const response = await handler(
+    {
+      type: "ip:get",
+      payload: { recordHistory: false, includeIntelligence: false }
+    },
+    sender
+  );
+  assert.equal(response.ok, true);
+  assert.deepEqual(seen, [{ force: false, recordHistory: false, includeIntelligence: false }]);
+
+  for (const payload of [
+    { recordHistory: "no" },
+    { includeIntelligence: 0 }
+  ]) {
+    const invalid = await handler({ type: "ip:get", payload }, sender);
+    assert.equal(invalid.ok, false);
+    assert.equal(invalid.error.code, "INVALID_MESSAGE");
+  }
 });
 
 test("unknown message types get a structured error", async () => {

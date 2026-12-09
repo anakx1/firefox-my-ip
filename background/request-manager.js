@@ -48,7 +48,8 @@ export function createRequestManager({
     throw new TypeError("createRequestManager requires an intelligence engine");
   }
 
-  let inFlight = null;
+  let addressInFlight = null;
+  let fullInFlight = null;
   let generation = 0;
 
   async function resolveIntelligence(result, { force }) {
@@ -62,27 +63,77 @@ export function createRequestManager({
     }
   }
 
-  function getResult({ force = false } = {}) {
-    if (inFlight) return inFlight.promise;
+  function addressOnly(output) {
+    return {
+      result: {
+        ...output.result,
+        intelligence: createUnavailableIntelligence()
+      },
+      meta: output.meta
+    };
+  }
+
+  function startAddressRequest({ force }) {
+    if (addressInFlight) return addressInFlight.promise;
 
     const id = generateId();
     const requestGeneration = ++generation;
-    const promise = execute({ force: force === true, id, generation: requestGeneration }).finally(() => {
-      if (inFlight && inFlight.id === id) inFlight = null;
+    const promise = executeAddress({
+      force,
+      id,
+      generation: requestGeneration
+    }).finally(() => {
+      if (addressInFlight && addressInFlight.id === id) addressInFlight = null;
     });
 
-    inFlight = { id, promise };
+    addressInFlight = { id, promise };
     return promise;
   }
 
-  async function execute({ force, id, generation: requestGeneration }) {
+  /**
+   * Returns an address result, optionally with intelligence.
+   *
+   * Address-only requests (used by stateless tools and the privacy baseline)
+   * never contact an intelligence provider and never wait for one. They still
+   * share the same address lookup/cache as full requests. A later full request
+   * can add intelligence without repeating the address lookup.
+   */
+  function getResult({ force = false, includeIntelligence = true } = {}) {
+    const wantIntelligence = includeIntelligence !== false;
+    const forced = force === true;
+
+    if (wantIntelligence) {
+      if (fullInFlight) return fullInFlight.promise;
+
+      const id = generateId();
+      const addressPromise = startAddressRequest({ force: forced });
+      const promise = addressPromise
+        .then(async (output) => ({
+          result: {
+            ...output.result,
+            intelligence: await resolveIntelligence(output.result, { force: forced })
+          },
+          meta: output.meta
+        }))
+        .finally(() => {
+          if (fullInFlight && fullInFlight.id === id) fullInFlight = null;
+        });
+
+      fullInFlight = { id, promise };
+      return promise;
+    }
+
+    if (addressInFlight) return addressInFlight.promise.then(addressOnly);
+    return startAddressRequest({ force: forced }).then(addressOnly);
+  }
+
+  async function executeAddress({ force, id, generation: requestGeneration }) {
     const startedAt = now();
     const previous = await storage.readCache();
 
     if (!force && previous && isFresh(previous, now())) {
-      const result = toPublicResult(previous);
       return {
-        result: { ...result, intelligence: await resolveIntelligence(result, { force: false }) },
+        result: toPublicResult(previous),
         meta: {
           cached: true,
           cacheWriteFailed: false,
@@ -117,9 +168,8 @@ export function createRequestManager({
       cacheWriteFailed = !(await storage.writeCache(entry));
     }
 
-    const result = toPublicResult(entry);
     return {
-      result: { ...result, intelligence: await resolveIntelligence(result, { force }) },
+      result: toPublicResult(entry),
       meta: {
         cached: false,
         cacheWriteFailed,

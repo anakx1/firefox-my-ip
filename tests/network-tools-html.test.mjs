@@ -49,6 +49,7 @@ test("every toolbar tool has usage, loading status, error surface and copy contr
   assert.equal((html.match(/<details class="usage">/g) ?? []).length, 8);
   assert.match(html, /id="current-status"/);
   assert.match(html, /id="current-error"/);
+  assert.match(html, /Firefox grants that host on all ports/);
 });
 
 test("all element IDs referenced by page JavaScript exist in the HTML", () => {
@@ -82,17 +83,19 @@ test("network tools JavaScript wires the real modules and endpoint permission fl
   assert.match(js, /from "\.\.\/modules\/network-tools\/rdap\.js"/);
   assert.match(js, /from "\.\.\/modules\/network-tools\/endpoint\.js"/);
   assert.match(js, /api\.runtime\.sendMessage/);
+  assert.match(js, /recordHistory:\s*false/);
+  assert.match(js, /includeIntelligence:\s*false/);
   assert.match(js, /api\.permissions\.request/);
   assert.match(js, /parseEndpointInput/);
   assert.match(js, /checkEndpoint/);
   assert.match(js, /copyWithPreferences/);
 });
 
-test("Phase 7 is included in packaging and the manifest advertises the tools", () => {
+test("network tools are included in packaging and the manifest advertises them", () => {
   assert.match(build, /"network-tools"/);
   assert.match(build, /"ui"/);
   assert.match(build, /"settings"/);
-  assert.equal(manifest.version, "1.7.0");
+  assert.equal(manifest.version, "1.8.0");
   assert.ok(manifest.host_permissions.includes("https://cloudflare-dns.com/*"));
   assert.ok(manifest.host_permissions.includes("https://rdap.org/*"));
   assert.ok(manifest.optional_permissions.includes("https://dns.google/*"));

@@ -1,6 +1,7 @@
 "use strict";
 
 import { createAbortScope } from "../diagnostics/probe.js";
+import { readTextLimited } from "../utils/body.js";
 import {
   TOOL_ERRORS,
   TOOL_MAX_HEADER_CHARS,
@@ -152,19 +153,8 @@ export async function fetchJson({
       });
     }
 
-    if (typeof response.text !== "function") {
-      return failure({
-        startedAt,
-        now,
-        status: TOOL_ERRORS.INVALID_RESPONSE,
-        httpStatus: response.status,
-        headers: responseHeaders,
-        finalUrl
-      });
-    }
-
-    const text = await response.text();
-    if (typeof text !== "string" || text.length === 0 || text.length > maxChars) {
+    const body = await readTextLimited(response, maxChars);
+    if (!body.ok) {
       return failure({
         startedAt,
         now,
@@ -172,15 +162,17 @@ export async function fetchJson({
         httpStatus: response.status,
         headers: responseHeaders,
         finalUrl,
-        message: text === ""
+        message: body.reason === "empty"
           ? "The service returned an empty response."
-          : "The service response was too large."
+          : body.reason === "oversized"
+            ? "The service response was too large."
+            : undefined
       });
     }
 
     let data;
     try {
-      data = JSON.parse(text);
+      data = JSON.parse(body.text);
     } catch {
       return failure({
         startedAt,

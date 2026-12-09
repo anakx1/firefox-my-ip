@@ -349,7 +349,7 @@
         </div>
         <details class="usage">
           <summary>How to use</summary>
-          <p>Enter an HTTPS URL, including an optional port and path. The tool requests a per-origin host permission when needed, then sends a HEAD or GET request and records the status, latency and response metadata. It cannot scan arbitrary TCP ports or bypass CORS without permission.</p>
+          <p>Enter an HTTPS URL, including an optional port and path. The tool requests permission for the entered hostname; Firefox grants that host on all ports, not only the port you type. It then sends a HEAD or GET request and records the status, latency and response metadata. It cannot scan arbitrary TCP ports or bypass CORS without permission.</p>
         </details>
         <form id="endpoint-form" class="form-grid" novalidate>
           <label for="endpoint-url">HTTPS endpoint</label>

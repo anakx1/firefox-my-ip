@@ -66,6 +66,20 @@ export function createHistoryService({
 
   async function getResultWithHistory(options = {}) {
     const output = await getResult(options);
+    if (options?.recordHistory === false) {
+      return {
+        ...output,
+        meta: {
+          ...(output?.meta && typeof output.meta === "object" ? output.meta : {}),
+          history: {
+            recorded: false,
+            reason: "disabled",
+            error: null
+          }
+        }
+      };
+    }
+
     let history;
     try {
       history = await observe(output?.result, output?.meta);
@@ -196,6 +210,17 @@ export function createHistoryService({
     return store.deleteRecords(ids);
   }
 
+  async function importRecords(records) {
+    const settingsRead = await store.readSettings();
+    const result = await store.importRecords(records, {
+      retention: settingsRead.settings.retention
+    });
+    return {
+      ...result,
+      settingsError: settingsRead.error ?? null
+    };
+  }
+
   function install() {
     monitoring.install();
     api?.runtime?.onStartup?.addListener(() => {
@@ -220,6 +245,7 @@ export function createHistoryService({
     getSettings,
     setSettings,
     clearHistory,
-    deleteRecords
+    deleteRecords,
+    importRecords
   };
 }

@@ -33,6 +33,7 @@ export const SPEED_STATUS_LABELS = Object.freeze({
   timeout: "Timed out",
   network_error: "Unreachable",
   invalid_response: "Invalid response",
+  limit: "Download limit",
   cancelled: "Cancelled",
   unavailable: "Unavailable"
 });

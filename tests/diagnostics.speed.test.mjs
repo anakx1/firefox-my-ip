@@ -92,6 +92,56 @@ test("download test flags a Content-Length mismatch but reports actual bytes", a
   assert.equal(result.contentLengthMismatch, true);
 });
 
+test("download test refuses a declared body larger than the byte limit", async () => {
+  const result = await runDownloadTest({
+    fetchImpl: async () =>
+      streamResponse({
+        chunks: [new Uint8Array(10)],
+        contentLength: 1_000
+      }),
+    maxBytes: 100,
+    now: createClock(0),
+    timeoutMs: 1_000
+  });
+
+  assert.equal(result.status, "limit");
+  assert.equal(result.bytes, 0);
+  assert.equal(result.limitBytes, 100);
+  assert.equal(result.mbps, null);
+  assert.equal(result.error.code, "LIMIT");
+});
+
+test("download test cancels a stream that exceeds the byte limit", async () => {
+  let cancelled = false;
+  const result = await runDownloadTest({
+    fetchImpl: async () => {
+      const response = streamResponse({
+        chunks: [new Uint8Array(60), new Uint8Array(60)]
+      });
+      const original = response.body.getReader;
+      response.body.getReader = () => {
+        const reader = original();
+        const cancel = reader.cancel;
+        reader.cancel = async () => {
+          cancelled = true;
+          return cancel?.();
+        };
+        return reader;
+      };
+      return response;
+    },
+    maxBytes: 100,
+    now: createClock(0),
+    timeoutMs: 1_000
+  });
+
+  assert.equal(result.status, "limit");
+  assert.equal(result.bytes, 120);
+  assert.equal(result.partial, true);
+  assert.equal(cancelled, true);
+  assert.equal(result.mbps, null);
+});
+
 test("download HTTP errors are reported as endpoint failures, not fake speeds", async () => {
   const clock = createClock(0);
   const result = await runDownloadTest({

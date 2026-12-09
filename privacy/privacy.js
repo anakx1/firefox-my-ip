@@ -449,7 +449,14 @@ async function requestBaseResult() {
   }
 
   const response = await withTimeout(
-    api.runtime.sendMessage({ type: "ip:get", payload: { force: false } }),
+    api.runtime.sendMessage({
+      type: "ip:get",
+      payload: {
+        force: false,
+        recordHistory: false,
+        includeIntelligence: false
+      }
+    }),
     BASE_TIMEOUT_MS,
     "The extension background did not respond in time."
   );
@@ -465,12 +472,10 @@ async function requestDnsPermission() {
   if (!api?.permissions?.request) return true;
 
   try {
-    const origins = DNS_ORIGINS;
-    if (api.permissions.contains) {
-      const already = await api.permissions.contains({ origins });
-      if (already) return true;
-    }
-    return Boolean(await api.permissions.request({ origins }));
+    // Call request() directly from the click handler. Awaiting contains() first
+    // could consume the transient user gesture Firefox requires for the prompt.
+    // request() resolves true immediately when the origin is already granted.
+    return Boolean(await api.permissions.request({ origins: DNS_ORIGINS }));
   } catch {
     return false;
   }
@@ -546,6 +551,7 @@ async function start(dnsPermission) {
   } finally {
     running = false;
     controller = null;
+    if (els.ipapiKey) els.ipapiKey.value = "";
     setControlsDisabled(false);
     els.export.disabled = !currentResult;
   }

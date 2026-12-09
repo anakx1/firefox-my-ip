@@ -11,8 +11,9 @@ optional IP reputation. Address detection remains independent for IPv4 and IPv6,
 and the dashboard adds provider-sourced location, timezone, ISP, organization and
 ASN details with explicit unavailable and stale states. Local IP history records
 real address changes, preserves ISP/ASN context, and supports optional
-alarm-based monitoring, notifications, retention limits and CSV/JSON export. The
-network tools page adds arbitrary IP lookup, IPv4 subnet/CIDR math, IP
+alarm-based monitoring, notifications, retention limits and CSV/JSON export with
+validated JSON restore. The network tools page adds arbitrary IP lookup, IPv4
+subnet/CIDR math, IP
 classification, DNS-over-HTTPS, reverse DNS, RDAP registration data and HTTPS
 endpoint checks.
 
@@ -56,9 +57,11 @@ endpoint checks.
   aggregate security score is calculated.
 - **History** opens a local timeline of real observations: current and previous
   IP addresses, ISP/ASN, timestamps, change status and details. It supports
-  search, filters, selected/full CSV and JSON export, selected-record deletion,
-  and clearing all history. Monitoring, notification and retention controls live
-  on the Settings page so all preferences are in one place.
+  search, filters, selected/full CSV and JSON export, validated JSON import,
+  selected-record deletion, and clearing all history. Imports merge into the
+  existing local history, skip invalid records and existing IDs, and never
+  replace the current history. Monitoring, notification and retention controls
+  live on the Settings page so all preferences are in one place.
 - **Tools** opens a searchable page with eight independent utilities: arbitrary
   IP lookup, IPv4 subnet calculator, IPv4 CIDR calculator and breakdown, IP
   validator/classifier, DNS-over-HTTPS lookup, reverse DNS/PTR, WHOIS/RDAP, and an
@@ -66,7 +69,10 @@ endpoint checks.
   loading/error states, usage instructions and a copy action.
 - The Tools page is **stateless**. Tool results are not written to the address
   cache, intelligence cache, history or storage. The current-IP card reuses the
-  existing `ip:get` message; arbitrary lookups never replace the popup profile.
+  existing `ip:get` message with `recordHistory: false` and
+  `includeIntelligence: false`, so it does not create history, send a
+  notification or contact an intelligence provider. Arbitrary lookups never
+  replace the popup profile.
 - History is **manual by default**. Optional monitoring can run every 5, 15, 30
   or 60 minutes through Firefox alarms and is configured in Settings. It is
   opt-in, is best-effort while Firefox is suspended or closed, and never uses an
@@ -110,7 +116,8 @@ diagnostics, privacy checks or network tools.
 - IP history is local-only. It stores addresses, ISP/ASN, timestamps and change
   metadata in `storage.local`; it does not record browsing activity and is never
   sent anywhere. History exports are generated in the page and downloaded only
-  when the user requests them.
+  when the user requests them. JSON imports are parsed and validated locally;
+  no imported record is uploaded or used to contact a provider.
 - Notifications use Firefox's local notification API and contain only the
   address/ISP change details shown in the history page. Notification permission
   is optional and requested only when the user enables notifications.
@@ -130,7 +137,8 @@ diagnostics, privacy checks or network tools.
   Cloudflare/Google STUN, bash.ws, IPQuery, and optionally ipapi.is. The privacy
   page stores the explicit IP baseline plus a privacy-safe last-run summary
   containing only check statuses, an error count and a timestamp. Full results
-  and the optional API key stay in memory; the key is never saved or exported.
+  and the optional API key stay in memory; the key is cleared after each run and
+  is never saved or exported.
 - The DNS test observes resolvers reached by this browser through bash.ws. It is
   not a complete system-wide DNS leak test, and browser DoH, cached answers,
   split DNS, VPN configuration and other applications are outside its scope.
@@ -140,10 +148,11 @@ diagnostics, privacy checks or network tools.
   origin. Google DoH requires an optional host permission that is requested when
   selected. Tool results stay in page memory and are never stored or exported
   automatically.
-- The endpoint checker requests an optional host permission for the exact HTTPS
-  origin entered. No request is made when the permission is denied. It performs
-  HEAD or GET requests only; it does not perform raw TCP scans, SYN probes or
-  port crawling.
+- The endpoint checker requests an optional host permission for the HTTPS
+  hostname entered. Firefox match patterns do not restrict ports, so the grant
+  covers that hostname on all ports. No request is made when the permission is
+  denied. It performs HEAD or GET requests only; it does not perform raw TCP
+  scans, SYN probes or port crawling.
 
 ## Architecture
 
@@ -178,6 +187,7 @@ modules/
     monitoring.js             alarm reconciliation and lifecycle
     notifications.js          event selection, cooldown and notification service
     export.js                 CSV/JSON serialization
+    import.js                 bounded JSON backup validation and normalization
     format.js                 history labels, filters and time formatting
   network-tools/
     constants.js              tool limits, provider metadata and error codes
@@ -196,6 +206,7 @@ modules/
     intelligence.js           intelligence cache + provider cooldowns
     storage.js                safe browser.storage.local wrapper
   utils/
+    body.js                   bounded streaming/text response reader
     errors.js                 coded AppError + safe serialization
     network.js                JSON fetch, timeout, size guard, Retry-After
   diagnostics/
@@ -264,7 +275,7 @@ privacy/
 history/
   history.html                local change timeline (settings link)
   history.css                 responsive light/dark history styles
-  history.js                  history loading, filtering, export and deletion
+  history.js                  history loading, filtering, export/import and deletion
 network-tools/
   network-tools.html          searchable utilities page
   network-tools.css           responsive light/dark tool styles
@@ -423,18 +434,26 @@ returned by the named service, and has a copy action. Tool results are not store
 
 ### Message protocol
 
-Phase 7 adds no background messages; the protocol remains version 3. The
-network tools page performs its own user-initiated DoH, RDAP and endpoint
-requests and uses only the existing `ip:get` message for the current-address
-card. Dashboard and Settings pages use the existing `ip:get` and
-`history:settings:get` / `history:settings:set` messages and read general
+Phase 8 adds `history:import` and the optional side-effect flags on `ip:get`;
+the protocol is now version 4. The network tools page performs its own
+user-initiated DoH, RDAP and endpoint requests and uses only the existing
+`ip:get` message for the current-address card, with history recording and
+intelligence disabled. Dashboard and Settings pages use the existing `ip:get`
+and `history:settings:get` / `history:settings:set` messages and read general
 preferences directly from `storage.local`.
 
 Request:
 
 ```js
 { type: "ip:get", payload: { force: false } }
+{ type: "ip:get", payload: { recordHistory: false, includeIntelligence: false } }
 ```
+
+`recordHistory: false` skips history recording and notifications. It is used by
+the Tools current-IP card and the Privacy baseline lookup. The
+`includeIntelligence: false` option skips intelligence provider requests and
+returns an explicit unavailable intelligence object. Both flags default to
+`true` when omitted.
 
 History requests:
 
@@ -442,9 +461,14 @@ History requests:
 { type: "history:list" }
 { type: "history:clear" }
 { type: "history:delete", payload: { ids: ["hist-..."] } }
+{ type: "history:import", payload: { records: HistoryRecord[] } }
 { type: "history:settings:get" }
 { type: "history:settings:set", payload: { settings: HistorySettings } }
 ```
+
+`history:import` accepts at most 2,000 records and merges them into local
+history. Invalid records and existing IDs are skipped; existing records are
+never replaced or deleted by an import.
 
 Success / failure envelopes:
 
@@ -453,9 +477,11 @@ Success / failure envelopes:
 { ok: false, error: { code, message } }
 ```
 
-`protocolVersion` is now **3**. Version 3 adds the history message types and
-`meta.history` on `ip:get` responses. Version 2 added the `intelligence` object
-to `IpResult`; the address fields and basic `ip:get` request are unchanged.
+`protocolVersion` is now **4**. Version 4 adds `history:import` and the
+`recordHistory` / `includeIntelligence` request flags. Version 3 added the
+history message types and `meta.history` on `ip:get` responses. Version 2 added
+the `intelligence` object to `IpResult`; the address fields and basic `ip:get`
+request are unchanged.
 
 ```js
 intelligence: {
@@ -589,6 +615,9 @@ History:
 - default retention is 500 records / 90 days; the UI allows 1–2,000 records and
   1–3,650 days;
 - deletion and clearing are local and do not change the retention settings;
+- JSON imports are limited to 5,000,000 characters and 2,000 records, are
+  validated record by record, merge rather than replace, skip IDs already in
+  history, and are pruned by the same retention settings;
 - storage failures are reported to the page and never prevent an IP result from
   being displayed.
 
@@ -617,9 +646,11 @@ Requires Node 20+ (tested on Node 24) and Firefox 112+ to load the extension.
 ```sh
 npm test        # node:test suite (unit + integration, no dependencies)
 npm run lint    # web-ext lint (npx web-ext)
-npm run build   # dist/my-ip-1.7.0.xpi
+npm run build   # dist/my-ip-1.8.0.xpi
 npm run icons   # regenerate icons (only if the generator changes)
 ```
+
+Release history is recorded in `CHANGELOG.md`.
 
 The test suite covers:
 
@@ -654,7 +685,12 @@ The test suite covers:
 - alarm reconciliation, monitoring lifecycle and manual/interval modes
 - notification event selection, cooldowns, permission denial and payloads
 - CSV/JSON export escaping, selection metadata and stable filenames
-- history page structure, controls, IDs, local assets and no inline scripts
+- bounded JSON import parsing, schema/shape rejection, duplicate and invalid
+  record skipping, merge-only storage and retention after import
+- side-effect-free `ip:get` flags for tools/privacy, including shared address
+  lookups with intelligence resolved only for full requests
+- streamed response limits for HTTP clients and the diagnostics download test
+- history page structure, import controls, IDs, local assets and no inline scripts
 - IPv4/IPv6 math, mask continuity, CIDR ranges, PTR names and classification
 - subnet `/0`, `/31`, `/32`, boundary counts and input conflicts
 - CIDR prefix conversion, breakdown rows, target-prefix validation and truncation
@@ -754,7 +790,11 @@ These need a real browser and are not run in Termux:
     filter, including ISP/ASN/IPv4/IPv6 changes.
 32. Select one or more rows and export selected CSV/JSON; then export the full
     history. Confirm real values, timestamps, change summaries and record IDs,
-    and that no key or unrelated browsing data appears.
+    and that no key or unrelated browsing data appears. Clear history, import
+    the JSON export, and confirm the records return. Import the same file again
+    and confirm existing IDs are skipped. Tamper with one record and confirm it
+    is skipped, then confirm malformed JSON and a file over the 5,000,000
+    character limit are rejected without changing history.
 33. In **Settings**, set monitoring to 5 minutes and confirm the state shows an
     alarm-backed interval. Reload or reopen the extension and confirm the alarm
     is reconciled. In manual mode confirm the alarm is removed.
@@ -774,8 +814,10 @@ These need a real browser and are not run in Termux:
     search filters the tool tabs, clearing search restores them, and every tool
     has **How to use**, loading, error and copy states.
 38. In **IP lookup**, click **Check my current IP** and confirm the current IPv4
-    and IPv6 values are shown separately. Use each available address button and
-    confirm the lookup marks whether it matches the current connection.
+    and IPv6 values are shown separately. Confirm the action adds no History row,
+    sends no notification and makes no intelligence-provider request. Use each
+    available address button and confirm the lookup marks whether it matches the
+    current connection.
 39. Look up `8.8.8.8` and `2001:4860:4860::8888`. Confirm location, ISP/ASN,
     network range, RDAP organization/registration fields and copy output. Confirm
     missing fields say **Not available** and the popup profile is unchanged.
@@ -801,8 +843,9 @@ These need a real browser and are not run in Termux:
     not-found error, not fabricated fields.
 46. In **Endpoint checker**, test `https://example.com`, an endpoint with a
     non-default port and path, a 404 endpoint and a HEAD-rejecting endpoint.
-    Confirm the host-permission prompt names only the entered origin, status,
+    Confirm the host-permission prompt names the entered hostname, status,
     latency, final URL and headers are shown, and GET is suggested when needed.
+    Remember that Firefox grants the host on all ports, not only the entered port.
 47. Deny the endpoint host permission and confirm no request is made. Confirm
     `http://` input is rejected and the page states that this is not a TCP port
     scanner.
@@ -839,15 +882,16 @@ auto-reloading during development.
 | `https://rdap.org/*` | RDAP bootstrap routing for user-initiated registration lookups |
 | `https://rdap.arin.net/*`, `https://rdap.db.ripe.net/*`, `https://rdap.apnic.net/*`, `https://rdap.lacnic.net/*`, `https://rdap.afrinic.net/*`, `https://rdap.registro.br/*` | RDAP registry redirects |
 | `https://bash.ws/*`, `https://*.bash.ws/*` | optional, user-granted DNS resolver observation |
-| `https://*/*` (optional) | endpoint checker; only the exact HTTPS origin entered is requested |
+| `https://*/*` (optional) | endpoint checker; permission is requested for the entered hostname (all ports) |
 
 No clipboard or `tabs` permission is required: the popup copies in response to
 a click and opens diagnostics/privacy/history/tools with `tabs.create` for URLs
 inside the extension. The bash.ws host permission and `notifications` are
 optional and requested from the user when their features are enabled. The
 endpoint checker uses the Firefox 112-compatible optional `https://*/*` host
-declaration, but the page requests only the origin entered; access is not
-granted until the user approves that request. WebRTC STUN traffic uses the
+declaration, but the page requests only the hostname entered; Firefox match
+patterns grant that hostname on all ports. Access is not granted until the user
+approves that request. WebRTC STUN traffic uses the
 browser's built-in STUN client and needs no host permission. Firefox does not
 allow `alarms` to be optional, so it is a required permission.
 
@@ -889,9 +933,14 @@ allow `alarms` to be optional, so it is a required permission.
 - Monitoring uses `browser.alarms`; Firefox may delay or skip an alarm when the
   browser is closed, sleeping or under load. A missed check is not backfilled or
   invented. Files are not downloaded until the user clicks an export button.
+- History JSON import is a merge, not a destructive restore. Duplicate IDs,
+  invalid records and records excluded by current retention settings are
+  skipped, and existing history is never overwritten.
 - Notifications are best-effort and permission-dependent. A 10-minute cooldown
   and per-record signature suppress repeated alerts; this may also suppress a
-  genuinely rapid sequence of changes.
+  genuinely rapid sequence of changes. Notification text can include IP and ISP
+  details, which may be visible on the operating system lock screen; disable
+  notifications when that exposure is unacceptable.
 - Subnet and CIDR breakdown are IPv4-only. IPv6 is supported by the validator,
   reverse DNS and lookup tools but not by IPv4 subnet arithmetic.
 - DNS results come from Cloudflare DoH and are not a system resolver query. They
@@ -907,10 +956,11 @@ allow `alarms` to be optional, so it is a required permission.
   safe. HTTPS-only means plain HTTP endpoints cannot be tested. Redirects are
   followed, the GET body is cancelled after headers, and response headers are
   bounded for display.
-- Endpoint requests require the optional host permission for the entered origin.
-  A denied permission prevents the request. A granted permission allows the
-  extension to inspect the HTTP response even when the endpoint does not send
-  CORS headers; this does not remove the server's own authorization rules.
+- Endpoint requests require the optional host permission for the entered
+  hostname. Firefox grants that hostname on all ports. A denied permission
+  prevents the request. A granted permission allows the extension to inspect the
+  HTTP response even when the endpoint does not send CORS headers; this does not
+  remove the server's own authorization rules.
 - Network tool requests and results are ephemeral. They are not stored in
   `storage.local`, added to history, or included in any diagnostic/privacy report.
 - No runtime dependencies and no build dependencies.

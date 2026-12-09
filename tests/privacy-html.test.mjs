@@ -72,6 +72,15 @@ test("the page discloses DNS, key-handling, and no-score limitations", () => {
   assert.match(html, /false positives/);
 });
 
+test("privacy base lookups are side-effect free and the key is cleared", () => {
+  assert.match(js, /recordHistory:\s*false/);
+  assert.match(js, /includeIntelligence:\s*false/);
+  assert.match(js, /api\.permissions\.request\(\{\s*origins:\s*DNS_ORIGINS\s*\}\)/);
+  assert.doesNotMatch(js, /permissions\.contains/);
+  assert.match(js, /els\.ipapiKey\.value\s*=\s*""/);
+  assert.match(html, /cleared from\s+this page after every run/);
+});
+
 test("the page uses local styles and no remote assets", () => {
   assert.match(html, /<link rel="stylesheet" href="privacy\.css"/);
   assert.doesNotMatch(html, /(?:src|href)="https?:/i);
@@ -80,7 +89,7 @@ test("the page uses local styles and no remote assets", () => {
 
 test("the build and manifest include the privacy page and optional DNS host", () => {
   assert.match(build, /const ENTRIES = \[[^\]]*"privacy"/);
-  assert.equal(manifest.version, "1.7.0");
+  assert.equal(manifest.version, "1.8.0");
   assert.ok(manifest.host_permissions.includes("https://api.ipapi.is/*"));
   assert.ok(manifest.optional_permissions.includes("https://bash.ws/*"));
   assert.ok(manifest.optional_permissions.includes("https://*.bash.ws/*"));

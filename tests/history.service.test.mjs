@@ -133,6 +133,65 @@ test("history service does not create duplicate rows for unchanged results", asy
   assert.equal((await service.list()).records.length, 1);
 });
 
+test("recordHistory false returns the address without writing history", async () => {
+  const { service } = makeHarness();
+  const output = await service.getResult({ recordHistory: false, includeIntelligence: false });
+
+  assert.equal(output.result.ipv4, "203.0.113.7");
+  assert.deepEqual(output.meta.history, {
+    recorded: false,
+    reason: "disabled",
+    error: null
+  });
+  assert.equal((await service.list()).records.length, 0);
+});
+
+test("history service imports validated records through the current retention settings", async () => {
+  const { service } = makeHarness();
+  await service.setSettings({ retention: { maxRecords: 2, maxAgeDays: 90 } });
+
+  const imported = await service.importRecords([
+    {
+      id: "import-a",
+      recordedAt: START - 1_000,
+      ipv4: "198.51.100.1",
+      ipv6: null,
+      isp: "Imported ISP",
+      asn: "AS64501",
+      initial: true,
+      changes: {
+        ipv4: "initial",
+        ipv6: "unchanged",
+        isp: "initial",
+        asn: "initial"
+      },
+      changeStatus: "initial",
+      changeSummary: ["Imported observation"]
+    },
+    {
+      id: "import-b",
+      recordedAt: START - 2_000,
+      ipv4: "198.51.100.2",
+      ipv6: null,
+      isp: "Imported ISP 2",
+      asn: "AS64502",
+      initial: true,
+      changes: {
+        ipv4: "initial",
+        ipv6: "unchanged",
+        isp: "initial",
+        asn: "initial"
+      },
+      changeStatus: "initial",
+      changeSummary: ["Imported observation"]
+    }
+  ]);
+
+  assert.equal(imported.error, null);
+  assert.equal(imported.imported, 2);
+  assert.equal((await service.list()).records.length, 2);
+});
+
 test("settings changes are persisted and schedule the real monitoring alarm", async () => {
   const { service, fakeApi } = makeHarness();
   const saved = await service.setSettings({

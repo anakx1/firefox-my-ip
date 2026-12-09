@@ -310,6 +310,125 @@ test("no address means no intelligence request", async () => {
   assert.equal(output.result.intelligence.ip, null);
 });
 
+test("address-only requests skip intelligence and history side effects", async () => {
+  const clock = createClock(NOW);
+  let lookupCalls = 0;
+  let intelligenceCalls = 0;
+  const intelligence = {
+    async getIntelligence() {
+      intelligenceCalls += 1;
+      return { status: "ok" };
+    }
+  };
+  const lookup = async ({ now }) => {
+    lookupCalls += 1;
+    return makeAttempt({ ipv4: "203.0.113.7", startedAt: now(), completedAt: now() });
+  };
+
+  const { manager } = setup({ lookup, intelligence, clock });
+  const addressOnly = await manager.getResult({ includeIntelligence: false });
+
+  assert.equal(lookupCalls, 1);
+  assert.equal(intelligenceCalls, 0);
+  assert.equal(addressOnly.result.ipv4, "203.0.113.7");
+  assert.equal(addressOnly.result.intelligence.status, "unavailable");
+
+  const full = await manager.getResult();
+  assert.equal(lookupCalls, 1);
+  assert.equal(intelligenceCalls, 1);
+  assert.equal(full.meta.cached, true);
+  assert.equal(full.result.intelligence.status, "ok");
+});
+
+test("a fresh cache is still side-effect free for address-only requests", async () => {
+  const clock = createClock(NOW);
+  let intelligenceCalls = 0;
+  const intelligence = {
+    async getIntelligence() {
+      intelligenceCalls += 1;
+      return { status: "ok" };
+    }
+  };
+  const { manager } = setup({
+    initial: cachedSuccess(clock),
+    lookup: async () => {
+      throw new Error("lookup should not run");
+    },
+    intelligence,
+    clock
+  });
+
+  const output = await manager.getResult({ includeIntelligence: false });
+  assert.equal(output.meta.cached, true);
+  assert.equal(output.result.ipv4, "203.0.113.7");
+  assert.equal(output.result.intelligence.status, "unavailable");
+  assert.equal(intelligenceCalls, 0);
+});
+
+test("simultaneous address-only requests share one lookup", async () => {
+  const clock = createClock(NOW);
+  let calls = 0;
+  let resolveLookup;
+  const lookup = () => {
+    calls += 1;
+    return new Promise((resolve) => {
+      resolveLookup = resolve;
+    });
+  };
+  let intelligenceCalls = 0;
+  const intelligence = {
+    async getIntelligence() {
+      intelligenceCalls += 1;
+      return { status: "ok" };
+    }
+  };
+
+  const { manager } = setup({ lookup, intelligence, clock });
+  const first = manager.getResult({ includeIntelligence: false });
+  const second = manager.getResult({ includeIntelligence: false, force: true });
+
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(calls, 1);
+
+  resolveLookup(
+    makeAttempt({ ipv4: "203.0.113.7", startedAt: clock.value(), completedAt: clock.value() })
+  );
+  const [a, b] = await Promise.all([first, second]);
+  assert.equal(calls, 1);
+  assert.equal(a.result.ipv4, "203.0.113.7");
+  assert.equal(b.result.ipv4, "203.0.113.7");
+  assert.equal(intelligenceCalls, 0);
+});
+
+test("a full request can add intelligence while an address-only request is running", async () => {
+  const clock = createClock(NOW);
+  let lookupResolve;
+  let intelligenceCalls = 0;
+  const lookup = () =>
+    new Promise((resolve) => {
+      lookupResolve = resolve;
+    });
+  const intelligence = {
+    async getIntelligence() {
+      intelligenceCalls += 1;
+      return { status: "ok" };
+    }
+  };
+
+  const { manager } = setup({ lookup, intelligence, clock });
+  const addressOnly = manager.getResult({ includeIntelligence: false });
+  const full = manager.getResult();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  lookupResolve(
+    makeAttempt({ ipv4: "203.0.113.7", startedAt: clock.value(), completedAt: clock.value() })
+  );
+
+  const [a, b] = await Promise.all([addressOnly, full]);
+  assert.equal(a.result.intelligence.status, "unavailable");
+  assert.equal(b.result.intelligence.status, "ok");
+  assert.equal(intelligenceCalls, 1);
+});
+
 test("createRequestManager validates its dependencies", () => {
   assert.throws(() => createRequestManager({}), TypeError);
   assert.throws(() => createRequestManager({ storage: {}, lookup: () => {} }), TypeError);

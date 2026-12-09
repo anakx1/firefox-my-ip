@@ -93,6 +93,14 @@
           <button id="export-selected-json" class="button" type="button" disabled>Export selected JSON</button>
           <button id="export-all-csv" class="button" type="button" disabled>Export all CSV</button>
           <button id="export-all-json" class="button" type="button" disabled>Export all JSON</button>
+          <button id="import-history" class="button" type="button">Import JSON</button>
+          <input
+            id="import-file"
+            type="file"
+            accept="application/json,.json"
+            aria-label="Choose a My IP history JSON export"
+            hidden
+          />
         </div>
 
         <div class="table-wrap">
@@ -123,6 +131,7 @@
           <li>ISP and ASN come from the intelligence provider for the primary address and may be unavailable temporarily.</li>
           <li>Monitoring is best-effort. Firefox may suspend or stop the background page while the browser is closed.</li>
           <li>Notifications are optional and can be disabled at any time. No security score is calculated.</li>
+          <li>JSON imports are validated locally. Invalid records and IDs that already exist are skipped; imports never replace existing history.</li>
         </ul>
         <p id="updated" class="muted">Not loaded.</p>
       </section>

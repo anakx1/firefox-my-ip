@@ -1,6 +1,7 @@
 "use strict";
 
 import {
+  DOWNLOAD_BYTES,
   DOWNLOAD_URL,
   SPEED_TIMEOUT_MS,
   UPLOAD_BYTES,
@@ -25,12 +26,22 @@ function safeProgress(onProgress, progress) {
   }
 }
 
+function cancelBody(response) {
+  try {
+    const pending = response?.body?.cancel?.();
+    if (pending && typeof pending.catch === "function") pending.catch(() => {});
+  } catch {
+    // The limit failure is still reported if cancellation is unavailable.
+  }
+}
+
 function speedError(status, timeoutMs) {
   const messages = {
     timeout: `The speed test timed out after ${Math.round(timeoutMs / 1_000)} s.`,
     network_error: "Could not reach the speed-test endpoint.",
     cancelled: "The speed test was cancelled.",
     invalid_response: "The speed-test endpoint returned an unexpected response.",
+    limit: "The speed-test response exceeded the download limit.",
     unavailable: "Speed testing is not available in this browser context."
   };
   return {
@@ -60,9 +71,12 @@ export async function runDownloadTest({
   fetchImpl = globalThis.fetch,
   signal,
   timeoutMs = SPEED_TIMEOUT_MS,
+  maxBytes = DOWNLOAD_BYTES,
   now = defaultNow,
   onProgress = () => {}
 } = {}) {
+  const byteLimit =
+    Number.isFinite(maxBytes) && maxBytes > 0 ? Math.floor(maxBytes) : DOWNLOAD_BYTES;
   if (signal?.aborted) {
     return {
       status: "cancelled",
@@ -143,17 +157,66 @@ export async function runDownloadTest({
       };
     }
 
+    if (expectedBytes !== null && expectedBytes > byteLimit) {
+      cancelBody(response);
+      return {
+        status: "limit",
+        url,
+        bytes: 0,
+        expectedBytes,
+        elapsedMs: Math.max(0, now() - startedAt),
+        mbps: null,
+        httpStatus: Number.isFinite(response.status) ? response.status : null,
+        limitBytes: byteLimit,
+        partial: false,
+        error: speedError("limit", timeoutMs)
+      };
+    }
+
     if (response.body && typeof response.body.getReader === "function") {
       const reader = response.body.getReader();
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        bytes += value?.byteLength ?? 0;
-        safeProgress(onProgress, {
+      let limitExceeded = false;
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          bytes += value?.byteLength ?? 0;
+          safeProgress(onProgress, {
+            bytes,
+            total: expectedBytes,
+            elapsedMs: Math.max(0, now() - startedAt)
+          });
+          if (bytes > byteLimit) {
+            limitExceeded = true;
+            try {
+              await reader.cancel();
+            } catch {
+              // The explicit limit result is more useful than cancellation noise.
+            }
+            break;
+          }
+        }
+      } finally {
+        try {
+          reader.releaseLock?.();
+        } catch {
+          // Ignore an already-released stream.
+        }
+      }
+
+      if (limitExceeded) {
+        return {
+          status: "limit",
+          url,
           bytes,
-          total: expectedBytes,
-          elapsedMs: Math.max(0, now() - startedAt)
-        });
+          expectedBytes,
+          elapsedMs: Math.max(0, now() - startedAt),
+          mbps: null,
+          httpStatus: Number.isFinite(response.status) ? response.status : null,
+          limitBytes: byteLimit,
+          partial: bytes > 0,
+          error: speedError("limit", timeoutMs)
+        };
       }
     } else if (typeof response.arrayBuffer === "function") {
       const buffer = await response.arrayBuffer();
@@ -163,6 +226,20 @@ export async function runDownloadTest({
         total: expectedBytes,
         elapsedMs: Math.max(0, now() - startedAt)
       });
+      if (bytes > byteLimit) {
+        return {
+          status: "limit",
+          url,
+          bytes,
+          expectedBytes,
+          elapsedMs: Math.max(0, now() - startedAt),
+          mbps: null,
+          httpStatus: Number.isFinite(response.status) ? response.status : null,
+          limitBytes: byteLimit,
+          partial: false,
+          error: speedError("limit", timeoutMs)
+        };
+      }
     } else {
       return {
         status: "invalid_response",
