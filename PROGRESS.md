@@ -55,7 +55,15 @@ Status: complete.
 
 ## Phase 5: VPN watchdog and badge
 
-Status: pending.
+Status: complete.
+
+- Added an off-by-default expected-network watchdog to general preferences: `watchdog.enabled`, an optional two-letter `expectedCountry`, and an optional `expectedAsn`. Country and ASN inputs are normalized and validated; both can be used together or independently.
+- Added a pure evaluator that compares only successful, non-stale intelligence. Failed, stale, missing or incomplete intelligence is `unknown` and never becomes a mismatch. A known difference still counts if another expected field is unavailable.
+- The popup now shows an inline warning naming the expected and actual country/ASN, and repeats that this is an interval check, not a kill switch. Settings contains the same disclosure and requests the optional notifications permission when the watchdog is enabled.
+- The background watchdog service publishes the country code to the toolbar badge and uses red only for a mismatch. Missing badge APIs or failed badge calls are non-fatal. It sends at most one mismatch notification per distinct expected/actual mismatch, persists the notified signature in `vpnWatchdogState`, and clears it after a match. A provider outage leaves the previous signature intact so the same mismatch does not notify again.
+- Added `vpnWatchdogState` to clear-all/reset cleanup, and documented the feature, storage key, permissions and manual checks.
+- Android: badge updates remain best-effort because Android may not display them; the popup warning and notifications do not depend on a visible badge.
+- Verification: 474 tests passed; `web-ext lint` reported 0 errors and 0 warnings.
 
 ## Phase 6: Labels and history insights
 
@@ -76,3 +84,4 @@ Nothing yet.
 - Phase 2: `npm test` 455/455 passed. `npx web-ext lint` 0 errors, 2 warnings.
 - Phase 3: `npm test` 460/460 passed. `npx web-ext lint` 0 errors, 2 warnings.
 - Phase 4: `npm test` 460/460 passed. `npx web-ext lint` 0 errors, 0 warnings.
+- Phase 5: `npm test` 474/474 passed. `npx web-ext lint` 0 errors, 0 warnings.

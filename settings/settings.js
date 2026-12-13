@@ -17,9 +17,11 @@ import {
 import { clearActivitySummaries } from "../modules/settings/activity.js";
 import { clearBaseline } from "../modules/privacy/baseline.js";
 import { PRIVACY_BASELINE_KEY } from "../modules/privacy/constants.js";
+import { normalizeAsn, normalizeCountryCode } from "../modules/intelligence/normalize.js";
 import { createDefaultHistorySettings, HISTORY_KEY, HISTORY_SETTINGS_KEY } from "../modules/history/constants.js";
 import { CACHE_KEY, LEGACY_CACHE_KEY } from "../modules/storage/cache.js";
 import { COOLDOWNS_KEY, INTELLIGENCE_KEY } from "../modules/storage/intelligence.js";
+import { WATCHDOG_STATE_KEY } from "../modules/watchdog/constants.js";
 import { showToast } from "../ui/toast.js";
 import { showConfirm } from "../ui/dialog.js";
 
@@ -43,6 +45,10 @@ const els = {
   intelligenceProvider: el("intelligence-provider"),
   dnsProvider: el("dns-provider"),
   providerStatus: el("provider-status"),
+  watchdogEnabled: el("watchdog-enabled"),
+  watchdogCountry: el("watchdog-country"),
+  watchdogAsn: el("watchdog-asn"),
+  watchdogStatus: el("watchdog-status"),
   historySettingsState: el("history-settings-state"),
   monitoring: el("monitoring"),
   notificationsEnabled: el("notifications-enabled"),
@@ -94,6 +100,11 @@ function setPreferencesStatus(text, state = "idle") {
   els.preferencesStatus.dataset.state = state;
 }
 
+function setWatchdogStatus(text, state = "idle") {
+  els.watchdogStatus.textContent = text;
+  els.watchdogStatus.dataset.state = state;
+}
+
 function setHistoryStatus(text, state = "idle") {
   els.historySettingsStatus.textContent = text;
   els.historySettingsStatus.dataset.state = state;
@@ -128,6 +139,35 @@ async function send(type, payload) {
   return { data: response.data ?? {}, meta: response.meta ?? {} };
 }
 
+function renderWatchdogStatus() {
+  const watchdog = preferences.watchdog;
+  if (!watchdog.enabled) {
+    setWatchdogStatus(
+      "Off. The toolbar badge still shows the country code when intelligence is available.",
+      "idle"
+    );
+    return;
+  }
+  if (!watchdog.expectedCountry && !watchdog.expectedAsn) {
+    setWatchdogStatus(
+      "Enabled, but no expected country or ASN is set. Add at least one value.",
+      "warning"
+    );
+    return;
+  }
+
+  const expected = [
+    watchdog.expectedCountry ? `country ${watchdog.expectedCountry}` : null,
+    watchdog.expectedAsn ? `ASN ${watchdog.expectedAsn}` : null
+  ]
+    .filter(Boolean)
+    .join(" and ");
+  setWatchdogStatus(
+    `Enabled. Fresh results are checked for ${expected}. Warnings appear in the popup.`,
+    "ok"
+  );
+}
+
 function renderPreferences(next) {
   preferences = normalizePreferences(next);
   els.theme.value = preferences.theme;
@@ -138,9 +178,13 @@ function renderPreferences(next) {
   els.copyFormat.value = preferences.copy.format;
   els.intelligenceProvider.value = preferences.intelligenceProvider;
   els.dnsProvider.value = preferences.dnsProvider;
+  els.watchdogEnabled.checked = preferences.watchdog.enabled;
+  els.watchdogCountry.value = preferences.watchdog.expectedCountry;
+  els.watchdogAsn.value = preferences.watchdog.expectedAsn;
   for (const input of sectionInputs) {
     input.checked = preferences.sections[input.dataset.section] !== false;
   }
+  renderWatchdogStatus();
   applyStoredAppearance(preferences);
   setPreferencesStatus("General preferences save automatically.", "ok");
 }
@@ -162,7 +206,12 @@ function formPreferences() {
       format: els.copyFormat.value
     },
     intelligenceProvider: els.intelligenceProvider.value,
-    dnsProvider: els.dnsProvider.value
+    dnsProvider: els.dnsProvider.value,
+    watchdog: {
+      enabled: els.watchdogEnabled.checked,
+      expectedCountry: els.watchdogCountry.value,
+      expectedAsn: els.watchdogAsn.value
+    }
   };
 }
 
@@ -182,6 +231,7 @@ function queueGeneralSave() {
         return;
       }
       preferences = result.preferences;
+      renderWatchdogStatus();
       applyStoredAppearance(preferences);
       mirrorAppearance(preferences);
       setPreferencesStatus("Saved just now.", "ok");
@@ -414,7 +464,7 @@ async function clearAllData() {
   const confirmed = await showConfirm({
     title: "Clear all local extension data?",
     message:
-      "This removes history, cached addresses, intelligence, dashboard summaries, the privacy baseline and all settings. It cannot be undone.",
+      "This removes history, cached addresses, intelligence, dashboard summaries, the privacy baseline, the watchdog notification state and all settings. It cannot be undone.",
     confirmLabel: "Clear all data",
     danger: true
   });
@@ -433,6 +483,7 @@ async function clearAllData() {
     PRIVACY_BASELINE_KEY,
     HISTORY_KEY,
     HISTORY_SETTINGS_KEY,
+    WATCHDOG_STATE_KEY,
     "lastDiagnosticsSummary",
     "lastPrivacySummary",
     "settings"
@@ -458,7 +509,7 @@ async function resetAllSettings() {
   const confirmed = await showConfirm({
     title: "Reset all settings?",
     message:
-      "Theme, display, copy, provider, monitoring, notification and retention settings return to defaults. IP history and the privacy baseline are preserved.",
+      "Theme, display, copy, provider, watchdog, monitoring, notification and retention settings return to defaults. IP history and the privacy baseline are preserved.",
     confirmLabel: "Reset settings",
     danger: true
   });
@@ -473,6 +524,7 @@ async function resetAllSettings() {
   renderPreferences(preferences);
   applyPreferencesToDocument(preferences);
   mirrorAppearance(preferences);
+  await removeKeys([WATCHDOG_STATE_KEY]);
   try {
     const { data } = await send("history:settings:set", { settings: createDefaultHistorySettings() });
     historySettings = data.settings ?? createDefaultHistorySettings();
@@ -485,6 +537,53 @@ async function resetAllSettings() {
   showToast("Settings reset to defaults", { kind: "success" });
   announce("All settings reset to defaults.");
 }
+
+async function requestWatchdogPermissionIfNeeded() {
+  if (!els.watchdogEnabled.checked || !api?.permissions?.request) return true;
+  try {
+    return Boolean(await api.permissions.request({ permissions: ["notifications"] }));
+  } catch {
+    return false;
+  }
+}
+
+function commitWatchdogCountry() {
+  const raw = els.watchdogCountry.value.trim();
+  const normalized = normalizeCountryCode(raw);
+  if (raw !== "" && normalized === null) {
+    els.watchdogCountry.value = preferences.watchdog.expectedCountry;
+    setWatchdogStatus("Country code must contain exactly two letters, for example US.", "error");
+    return;
+  }
+  els.watchdogCountry.value = normalized ?? "";
+  void queueGeneralSave();
+}
+
+function commitWatchdogAsn() {
+  const raw = els.watchdogAsn.value.trim();
+  const normalized = normalizeAsn(raw);
+  if (raw !== "" && normalized === null) {
+    els.watchdogAsn.value = preferences.watchdog.expectedAsn;
+    setWatchdogStatus("ASN must be a positive number, for example AS12345 or 12345.", "error");
+    return;
+  }
+  els.watchdogAsn.value = normalized ?? "";
+  void queueGeneralSave();
+}
+
+els.watchdogEnabled.addEventListener("change", async () => {
+  const granted = await requestWatchdogPermissionIfNeeded();
+  await queueGeneralSave();
+  if (!granted) {
+    setWatchdogStatus(
+      "Enabled. Notification permission was not granted, so mismatches are shown in the popup only.",
+      "warning"
+    );
+  }
+});
+
+els.watchdogCountry.addEventListener("change", commitWatchdogCountry);
+els.watchdogAsn.addEventListener("change", commitWatchdogAsn);
 
 for (const input of [els.theme, els.density, els.refreshInterval, els.preferredIp, els.copyButtons, els.copyFormat, ...sectionInputs]) {
   input.addEventListener("change", () => {

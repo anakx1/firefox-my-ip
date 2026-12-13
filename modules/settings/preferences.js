@@ -1,5 +1,10 @@
 "use strict";
 
+import {
+  createDefaultWatchdogSettings,
+  normalizeWatchdogSettings
+} from "../watchdog/check.js";
+
 /**
  * Versioned, local-only presentation and provider preferences.
  *
@@ -68,6 +73,7 @@ export function createDefaultPreferences() {
     },
     intelligenceProvider: "auto",
     dnsProvider: "cloudflare",
+    watchdog: createDefaultWatchdogSettings(),
     updatedAt: null
   };
 }
@@ -111,6 +117,7 @@ export function normalizePreferences(raw) {
       defaults.intelligenceProvider
     ),
     dnsProvider: oneOf(raw.dnsProvider, DNS_PROVIDER_IDS, defaults.dnsProvider),
+    watchdog: normalizeWatchdogSettings(raw.watchdog),
     updatedAt: Number.isFinite(Number(raw.updatedAt)) && Number(raw.updatedAt) > 0
       ? Number(raw.updatedAt)
       : null
@@ -131,6 +138,10 @@ export function mergePreferences(current, patch, now = Date.now()) {
     copy: {
       ...base.copy,
       ...(isPlainObject(input.copy) ? input.copy : {})
+    },
+    watchdog: {
+      ...base.watchdog,
+      ...(isPlainObject(input.watchdog) ? input.watchdog : {})
     },
     updatedAt: now
   });

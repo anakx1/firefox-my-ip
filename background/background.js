@@ -3,6 +3,7 @@
 import { createHistoryService } from "./history-service.js";
 import { createMessageHandler } from "./message-handler.js";
 import { createRequestManager } from "./request-manager.js";
+import { createWatchdogService } from "./watchdog-service.js";
 import { createIntelligenceEngine } from "../modules/intelligence/engine.js";
 import { createDefaultProviders } from "../modules/intelligence/providers/index.js";
 import { lookupAddresses } from "../modules/ip/lookup.js";
@@ -44,10 +45,18 @@ const manager = createRequestManager({
   intelligence,
   lookup: ({ now } = {}) => lookupAddresses({ network, now })
 });
+const watchdog = createWatchdogService({
+  area: api.storage.local,
+  api,
+  onError: (error) => console.warn("My IP: watchdog error", error)
+});
 
 const historyService = createHistoryService({
   area: api.storage.local,
-  getResult: manager.getResult,
+  getResult: async (options) => {
+    const output = await manager.getResult(options);
+    return watchdog.observe(output, options);
+  },
   api,
   onError: onStorageError
 });

@@ -24,6 +24,7 @@ import {
   subscribePreferences
 } from "../modules/settings/store.js";
 import { applyCopyButtonPreference } from "../modules/ui/copy.js";
+import { evaluateWatchdog, watchdogWarningText } from "../modules/watchdog/check.js";
 
 const api = globalThis.browser ?? globalThis.chrome;
 
@@ -40,6 +41,7 @@ const els = {
   copyIpv6: document.getElementById("copy-ipv6"),
   notice: document.getElementById("notice"),
   intelNotice: document.getElementById("intel-notice"),
+  watchdogNotice: document.getElementById("watchdog-notice"),
   country: document.getElementById("country"),
   countryCode: document.getElementById("country-code"),
   region: document.getElementById("region"),
@@ -189,6 +191,18 @@ function renderIntelligence(result) {
   els.intelStatus.textContent = intelligenceStatusLabel(intelligence);
 }
 
+function renderWatchdogNotice() {
+  const evaluation = evaluateWatchdog({
+    settings: preferences?.watchdog,
+    intelligence: getIntelligence(currentResult)
+  });
+  const warning = watchdogWarningText(evaluation);
+  setNotice(
+    els.watchdogNotice,
+    warning ? { kind: "warning", text: warning } : null
+  );
+}
+
 function addressCacheLabel(result, meta) {
   if (!result) return "—";
   if (result.stale) return "Last known";
@@ -213,6 +227,7 @@ function render(result, meta) {
   setStatus(statusLabel(result), statusState(result));
   setNotice(els.notice, noticeFor(result));
   setNotice(els.intelNotice, intelligenceNoticeFor(result));
+  renderWatchdogNotice();
 }
 
 function withTimeout(promise, timeoutMs, message) {
@@ -262,6 +277,7 @@ function renderEmpty() {
   els.addressCache.textContent = "—";
   els.copyReport.disabled = true;
   setNotice(els.intelNotice, null);
+  setNotice(els.watchdogNotice, null);
 }
 
 function showLoadFailure(error) {
@@ -420,6 +436,7 @@ function applyPreferences(next) {
   applyStoredAppearance(next);
   applyCopyButtonPreference(next);
   applyPreferredOrder(next.preferredIp);
+  renderWatchdogNotice();
   if (refreshTimer !== null) clearInterval(refreshTimer);
   refreshTimer = null;
   const intervalMs = refreshIntervalMs(next);

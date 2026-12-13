@@ -33,6 +33,7 @@ test("default preferences are complete, privacy-safe and stable", () => {
     copy: { showButtons: true, format: "value" },
     intelligenceProvider: "auto",
     dnsProvider: "cloudflare",
+    watchdog: { enabled: false, expectedCountry: "", expectedAsn: "" },
     updatedAt: null
   });
   assert.equal(Object.keys(defaults.sections).length, DASHBOARD_SECTIONS.length);
@@ -50,6 +51,11 @@ test("normalization replaces invalid values and ignores unknown keys", () => {
     copy: { showButtons: false, format: "xml" },
     intelligenceProvider: "other",
     dnsProvider: "other",
+    watchdog: {
+      enabled: "yes",
+      expectedCountry: "usa",
+      expectedAsn: "not-an-asn"
+    },
     unexpected: "ignored"
   });
 
@@ -63,7 +69,28 @@ test("normalization replaces invalid values and ignores unknown keys", () => {
   assert.deepEqual(normalized.copy, { showButtons: false, format: "value" });
   assert.equal(normalized.intelligenceProvider, "auto");
   assert.equal(normalized.dnsProvider, "cloudflare");
+  assert.deepEqual(normalized.watchdog, {
+    enabled: false,
+    expectedCountry: "",
+    expectedAsn: ""
+  });
   assert.equal("unexpected" in normalized, false);
+});
+
+test("watchdog settings normalize country and ASN values", () => {
+  const normalized = normalizePreferences({
+    watchdog: {
+      enabled: true,
+      expectedCountry: "us",
+      expectedAsn: "64500"
+    }
+  });
+
+  assert.deepEqual(normalized.watchdog, {
+    enabled: true,
+    expectedCountry: "US",
+    expectedAsn: "AS64500"
+  });
 });
 
 test("a mismatched schema version falls back to defaults", () => {
@@ -77,13 +104,15 @@ test("merging preferences preserves nested settings and records a timestamp", ()
   const current = createDefaultPreferences();
   current.sections.location = false;
   current.copy.format = "labeled";
+  current.watchdog.expectedCountry = "US";
 
   const merged = mergePreferences(
     current,
     {
       theme: "dark",
       sections: { privacy: false },
-      copy: { showButtons: false }
+      copy: { showButtons: false },
+      watchdog: { enabled: true }
     },
     NOW
   );
@@ -94,6 +123,11 @@ test("merging preferences preserves nested settings and records a timestamp", ()
   assert.equal(merged.sections.isp, true);
   assert.equal(merged.copy.format, "labeled");
   assert.equal(merged.copy.showButtons, false);
+  assert.deepEqual(merged.watchdog, {
+    enabled: true,
+    expectedCountry: "US",
+    expectedAsn: ""
+  });
   assert.equal(merged.updatedAt, NOW);
 });
 
@@ -102,6 +136,11 @@ test("reset preferences restore defaults without losing the timestamp contract",
   assert.equal(reset.theme, "system");
   assert.equal(reset.updatedAt, NOW);
   assert.equal(reset.refreshInterval, 0);
+  assert.deepEqual(reset.watchdog, {
+    enabled: false,
+    expectedCountry: "",
+    expectedAsn: ""
+  });
 });
 
 test("refresh intervals are bounded and converted to milliseconds", () => {

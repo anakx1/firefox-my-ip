@@ -135,6 +135,51 @@
           </div>
         </section>
 
+        <section class="settings-section" data-span="wide" aria-labelledby="watchdog-title">
+          <h2 id="watchdog-title">Expected network watchdog</h2>
+          <p class="hint">
+            Compare fresh intelligence results with an expected country code and/or ASN. This is
+            off by default. Unknown or failed intelligence never counts as a mismatch.
+          </p>
+          <div class="settings-form">
+            <label class="check-row" for="watchdog-enabled">
+              <input id="watchdog-enabled" type="checkbox" />
+              <span>Warn and notify when the country or ASN does not match</span>
+            </label>
+            <div class="settings-row">
+              <label for="watchdog-country">Expected country code</label>
+              <input
+                id="watchdog-country"
+                type="text"
+                inputmode="text"
+                maxlength="2"
+                placeholder="US"
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </div>
+            <div class="settings-row">
+              <label for="watchdog-asn">Expected ASN</label>
+              <input
+                id="watchdog-asn"
+                type="text"
+                inputmode="numeric"
+                maxlength="12"
+                placeholder="AS12345"
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </div>
+            <p id="watchdog-status" class="hint" role="status" aria-live="polite"></p>
+          </div>
+          <p class="note">
+            This checks interval refreshes and manual refreshes; it does not run continuously and
+            cannot block traffic or disconnect a VPN. It is a check, not a kill switch. Mismatch
+            notifications use the optional notifications permission requested when you enable the
+            check.
+          </p>
+        </section>
+
         <section class="settings-section" data-span="wide" aria-labelledby="history-settings-title">
           <div class="section-head">
             <div>

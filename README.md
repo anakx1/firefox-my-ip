@@ -45,8 +45,9 @@ endpoint checks.
   the full address, location, provider and ASN detail page.
 - **Settings** controls system/light/dark theme, compact/expanded density,
   automatic refresh interval, preferred address order, copy behavior, visible
-  dashboard sections, intelligence and DNS providers, monitoring, notifications,
-  retention and local data management. General preferences save automatically.
+  dashboard sections, intelligence and DNS providers, the expected country/ASN
+  watchdog, monitoring, notifications, retention and local data management.
+  General preferences save automatically.
 - **Diagnostics** opens a dedicated page with internet, IPv4 and IPv6 checks,
   endpoint availability, five-sample HTTP latency, and optional download/upload
   speed tests. Every measurement uses actual bytes and elapsed time; failures
@@ -83,6 +84,14 @@ endpoint checks.
   when enabled, combined per observation, deduplicated, and rate-limited. Changes
   during the 10-minute cooldown are persisted and delivered as one summary by an
   alarm after the cooldown.
+- **Expected network watchdog** is off by default. It compares successful,
+  non-stale intelligence with an optional expected two-letter country code
+  and/or ASN. A mismatch adds a warning to the popup and sends at most one
+  notification per distinct mismatch; the toolbar badge shows the current
+  country code and turns red on a mismatch. Unknown or failed intelligence is
+  never treated as a mismatch. This is an interval check, not a kill switch: it
+  cannot block traffic or disconnect a VPN, and it only runs on refreshes and
+  monitoring checks.
 - **Refresh** bypasses the address and intelligence result caches. Provider
   rate-limit cooldowns are still respected.
 - Address results are cached for **60 seconds** and failures retry after
@@ -121,8 +130,10 @@ diagnostics, privacy checks or network tools.
   when the user requests them. JSON imports are parsed and validated locally;
   no imported record is uploaded or used to contact a provider.
 - Notifications use Firefox's local notification API and contain only the
-  address/ISP change details shown in the history page. Notification permission
-  is optional and requested only when the user enables notifications.
+  address/ISP change details shown in the history page, or the expected-network
+  mismatch values when that check is enabled. Notification permission is
+  optional and requested only when the user enables notifications or the
+  watchdog.
 - No browsing history is collected, and no analytics or telemetry are used.
 - IPv4 and IPv6 can resolve to different locations or providers. The dashboard
   labels the single address used for the intelligence profile; it does not
@@ -566,7 +577,8 @@ Rules:
 | `lastResult` | legacy v1 address key, read once and removed after migration |
 | `ipIntel` | latest intelligence attempt + last successful intelligence |
 | `intelProviderCooldowns` | provider id → cooldown expiry timestamp |
-| `settings` | versioned theme, density, dashboard, copy and provider preferences |
+| `settings` | versioned theme, density, dashboard, copy, provider and watchdog preferences |
+| `vpnWatchdogState` | last mismatch signature already notified, with its timestamp |
 | `lastDiagnosticsSummary` | privacy-safe summary of the last diagnostics run |
 | `lastPrivacySummary` | privacy-safe summary of the last privacy run |
 | `privacyBaseline` | explicit saved IPv4/IPv6 privacy baseline |
@@ -586,6 +598,11 @@ General preference record:
   copy: { showButtons: true, format: "value" | "labeled" | "json" },
   intelligenceProvider: "auto" | "ipwhois" | "ipquery",
   dnsProvider: "cloudflare" | "google",
+  watchdog: {
+    enabled: false,
+    expectedCountry: "" | "US",
+    expectedAsn: "" | "AS64500"
+  },
   updatedAt: 1700000000000
 }
 ```
@@ -608,10 +625,10 @@ History settings:
 }
 ```
 
-Resetting settings restores general, provider, monitoring, notification and
-retention defaults. It deliberately preserves IP history and the privacy
-baseline. Clearing local data is a separate, destructive action with its own
-confirmation.
+Resetting settings restores general, provider, watchdog, monitoring,
+notification and retention defaults. It deliberately preserves IP history and
+the privacy baseline. Clearing local data is a separate, destructive action with
+its own confirmation.
 
 History:
 
@@ -863,6 +880,25 @@ These need a real browser and are not run in Termux:
     services/endpoint; confirm tool results do not appear in storage or history.
     Test copy success and clipboard denial for at least one tool.
 
+### Expected network watchdog
+
+- In **Settings**, enable the watchdog, grant the optional notifications
+  permission, set an expected country code and ASN that match the current
+  connection, then refresh. Confirm the popup has no mismatch warning, the
+  toolbar badge shows the current country code, and no mismatch notification
+  is sent.
+- Use a VPN or another network so the country or ASN differs. Confirm the popup
+  shows the expected and actual values, the badge turns red, and one mismatch
+  notification appears. Refresh again with the same mismatch and confirm no
+  duplicate notification. Return to a matching network and confirm the warning
+  clears; switch away again and confirm a new mismatch notifies once.
+- Disable or block the intelligence provider and confirm a failed lookup is
+  shown as unavailable/last known, never as a mismatch, and does not turn the
+  badge red. Confirm the page states that this is an interval check, not a kill
+  switch.
+- On Firefox Android, confirm the popup warning still appears if the badge is
+  not visible and that no unsupported badge API error breaks the lookup.
+
 ## Install and distribution
 
 49. Open `about:debugging#/runtime/this-firefox`.
@@ -880,7 +916,7 @@ auto-reloading during development.
 | --- | --- |
 | `storage` | cache addresses/intelligence and store local IP history/settings |
 | `alarms` | opt-in 5/15/30/60 minute monitoring; no in-memory timer |
-| `notifications` (optional) | user-enabled IP/ISP change notifications |
+| `notifications` (optional) | user-enabled IP/ISP change and expected-network mismatch notifications |
 | `https://api.ipify.org/*` | IPv4 lookup and IPv4 connectivity probe |
 | `https://api64.ipify.org/*` | dual-stack connectivity probe |
 | `https://api6.ipify.org/*` | IPv6 lookup and IPv6-only connectivity probe |
