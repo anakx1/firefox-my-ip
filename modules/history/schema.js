@@ -7,9 +7,11 @@ import {
   HISTORY_MAX_CLOCK_SKEW_MS,
   HISTORY_SCHEMA_VERSION,
   MONITOR_MODES,
+  REMOVAL_CONFIRMATIONS,
   RETENTION_LIMITS,
   createDefaultHistorySettings,
-  createDefaultNotificationState
+  createDefaultNotificationState,
+  createDefaultPendingRemovals
 } from "./constants.js";
 import { deriveChangeStatus, normalizeChanges } from "./changes.js";
 
@@ -167,6 +169,27 @@ export function normalizeNotificationState(raw, now = Date.now()) {
 }
 
 /**
+ * Counts consecutive confirmations that a previously known family is absent.
+ * The counter is internal, additive state: history schema 1 data without it
+ * remains readable and starts at zero.
+ */
+export function normalizePendingRemovals(raw) {
+  const defaults = createDefaultPendingRemovals();
+  if (!isPlainObject(raw)) return defaults;
+
+  const count = (value) => {
+    const number = Number(value);
+    if (!Number.isFinite(number) || number <= 0) return 0;
+    return Math.min(REMOVAL_CONFIRMATIONS, Math.trunc(number));
+  };
+
+  return {
+    ipv4: count(raw.ipv4),
+    ipv6: count(raw.ipv6)
+  };
+}
+
+/**
  * Validates the complete stored history object. A wrong schema or malformed
  * container is rejected; individual invalid records are dropped while valid
  * records remain usable.
@@ -193,6 +216,7 @@ export function normalizeHistory(raw, now = Date.now()) {
     schemaVersion: HISTORY_SCHEMA_VERSION,
     records: records.slice(0, RETENTION_LIMITS.maxRecords),
     notificationState: normalizeNotificationState(raw.notificationState, now),
+    pendingRemovals: normalizePendingRemovals(raw.pendingRemovals),
     updatedAt: normalizeTimestamp(raw.updatedAt, now, { nullable: true })
   };
 }

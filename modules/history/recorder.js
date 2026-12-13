@@ -1,8 +1,12 @@
 "use strict";
 
 import { isSameIp, isValidIPv4, isValidIPv6 } from "../ip/validation.js";
-import { HISTORY_MAX_CLOCK_SKEW_MS } from "./constants.js";
+import {
+  HISTORY_MAX_CLOCK_SKEW_MS,
+  REMOVAL_CONFIRMATIONS
+} from "./constants.js";
 import { compareObservations } from "./changes.js";
+import { normalizePendingRemovals } from "./schema.js";
 
 let recordCounter = 0;
 
@@ -37,17 +41,23 @@ function providerValues(result) {
   };
 }
 
-function observationFromResult(result) {
-  const ipv4 = isValidIPv4(result?.ipv4) ? result.ipv4 : null;
-  const ipv6 = isValidIPv6(result?.ipv6) ? result.ipv6 : null;
-  if (!ipv4 && !ipv6) return null;
-  return { ipv4, ipv6, ...providerValues(result) };
+function observedAddresses(result) {
+  return {
+    ipv4: isValidIPv4(result?.ipv4) ? result.ipv4 : null,
+    ipv6: isValidIPv6(result?.ipv6) ? result.ipv6 : null
+  };
 }
 
 /**
- * Records only successful, non-stale observations. An unchanged result is not
- * written, and a result older than the newest history record is ignored so a
- * stale cached response cannot rewind the timeline.
+ * Records only successful, non-stale, non-cached observations. An unchanged
+ * result is not written, and a result older than the newest history record is
+ * ignored so a stale cached response cannot rewind the timeline.
+ *
+ * A failed address family is unknown, not unavailable. Removals must be
+ * confirmed by two observations; the confirmation counter lives in history
+ * storage so a background unload cannot reset it. During the first
+ * confirmation the previous address is carried forward, which prevents a
+ * delayed false "removed" or "became available" event.
  */
 export function createHistoryRecorder({
   store,
@@ -67,7 +77,7 @@ export function createHistoryRecorder({
   }
 
   async function recordUnsafe(result, meta = {}) {
-    const observation = observationFromResult(result);
+    const addresses = observedAddresses(result);
     const read = await store.readHistory();
     const previous = read.history.records[0] ?? null;
 
@@ -77,13 +87,25 @@ export function createHistoryRecorder({
         reason: "stale",
         record: null,
         previous,
-        observation,
+        observation: null,
         comparison: null,
         error: null
       };
     }
 
-    if (!observation) {
+    if (meta && typeof meta === "object" && meta.cached === true) {
+      return {
+        recorded: false,
+        reason: "cached",
+        record: null,
+        previous,
+        observation: null,
+        comparison: null,
+        error: null
+      };
+    }
+
+    if (!addresses.ipv4 && !addresses.ipv6) {
       return {
         recorded: false,
         reason: "not_successful",
@@ -101,7 +123,7 @@ export function createHistoryRecorder({
         reason: "storage_error",
         record: null,
         previous,
-        observation,
+        observation: null,
         comparison: null,
         error: read.error
       };
@@ -114,17 +136,73 @@ export function createHistoryRecorder({
         reason: "older_than_history",
         record: null,
         previous,
-        observation,
+        observation: null,
         comparison: null,
         error: null
       };
     }
 
+    const pending = normalizePendingRemovals(read.history.pendingRemovals);
+    const nextPending = { ...pending };
+    const observation = { ipv4: null, ipv6: null, ...providerValues(result) };
+    let unknownFamily = false;
+    let pendingRemoval = false;
+
+    for (const family of ["ipv4", "ipv6"]) {
+      const current = addresses[family];
+      if (current) {
+        nextPending[family] = 0;
+        observation[family] = current;
+        continue;
+      }
+
+      // A failed request is unknown. Do not count it as an absence, and carry
+      // the last known value so another family's change can still be recorded.
+      if (result?.errors?.[family]) {
+        unknownFamily = true;
+        observation[family] = previous?.[family] ?? null;
+        continue;
+      }
+
+      const prior = previous?.[family] ?? null;
+      if (!prior) {
+        nextPending[family] = 0;
+        continue;
+      }
+
+      const confirmations = Math.min(REMOVAL_CONFIRMATIONS, pending[family] + 1);
+      if (confirmations >= REMOVAL_CONFIRMATIONS) {
+        observation[family] = null;
+        nextPending[family] = 0;
+      } else {
+        nextPending[family] = confirmations;
+        observation[family] = prior;
+        pendingRemoval = true;
+      }
+    }
+
     const comparison = compareObservations(previous, observation);
     if (previous && !comparison.changed) {
+      const pendingChanged =
+        nextPending.ipv4 !== pending.ipv4 || nextPending.ipv6 !== pending.ipv6;
+      if (pendingChanged) {
+        const write = await store.writePendingRemovals(nextPending);
+        if (write.error) {
+          return {
+            recorded: false,
+            reason: "storage_error",
+            record: null,
+            previous,
+            observation,
+            comparison,
+            error: write.error
+          };
+        }
+      }
+
       return {
         recorded: false,
-        reason: "unchanged",
+        reason: pendingRemoval ? "pending_removal" : unknownFamily ? "unknown" : "unchanged",
         record: null,
         previous,
         observation,
@@ -144,7 +222,8 @@ export function createHistoryRecorder({
 
     const settingsRead = await store.readSettings();
     const append = await store.appendRecord(record, {
-      retention: settingsRead.settings.retention
+      retention: settingsRead.settings.retention,
+      pendingRemovals: nextPending
     });
 
     return {

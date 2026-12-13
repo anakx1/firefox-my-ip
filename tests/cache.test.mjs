@@ -62,7 +62,7 @@ test("buildCacheEntry stores a successful result and its timestamps", () => {
   });
 });
 
-test("buildCacheEntry keeps a partial result's successful family", () => {
+test("buildCacheEntry keeps a missing IPv6 network out of the warning state", () => {
   const entry = buildCacheEntry(
     makeAttempt({
       ipv4: "203.0.113.7",
@@ -73,9 +73,11 @@ test("buildCacheEntry keeps a partial result's successful family", () => {
     { now: NOW }
   );
 
-  assert.equal(entry.result.status, "partial");
+  assert.equal(entry.result.status, "ok");
   assert.equal(entry.result.ipv4, "203.0.113.7");
   assert.equal(entry.result.ipv6, null);
+  // The per-family error remains available so history can treat the family as
+  // unknown instead of confirming a removal.
   assert.equal(entry.result.errors.ipv6.code, "TIMEOUT");
   assert.equal(entry.expiresAt, NOW + SUCCESS_TTL_MS);
 });

@@ -13,7 +13,14 @@ Status: complete.
 
 ## Phase 1: False IP changes
 
-Status: pending.
+Status: complete.
+
+- A failed IPv4/IPv6 request is now an unknown family. It cannot create a removal or notification.
+- Removals require two consecutive confirmed absences. The confirmation counters persist in the history object without changing the history schema version, so existing data remains readable.
+- Cached results are explicitly skipped and cannot advance a removal counter.
+- IPv6 now uses `https://api6.ipify.org`. An IPv6-only endpoint failure with a healthy IPv4 result is informational, not a partial-warning state, while the family remains unknown to history.
+- Updated lookup, cache, integration, recorder, notification-service tests and the privacy/report and README text.
+- Verification: 451 tests passed; `web-ext lint` reported 0 errors and the same 2 Phase 4 version warnings.
 
 ## Phase 2: Refresh and notifications
 
@@ -46,3 +53,4 @@ Nothing yet.
 ## Verification log
 
 - Phase 0: `npm test` 446/446 passed. `npx web-ext lint` 0 errors, 2 warnings.
+- Phase 1: `npm test` 451/451 passed. `npx web-ext lint` 0 errors, 2 warnings.

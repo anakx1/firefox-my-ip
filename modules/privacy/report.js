@@ -253,7 +253,7 @@ export function buildPrivacyReport(result, { generatedAt = Date.now(), version =
   lines.push("- STUN: stun.cloudflare.com:3478 and stun.l.google.com:19302");
   lines.push("- DNS resolver observation: bash.ws");
   lines.push("- Risk and ownership data: api.ipquery.io; optional keyed data: api.ipapi.is");
-  lines.push("- Primary address lookup: api.ipify.org, api64.ipify.org and api6.ipify.org");
+  lines.push("- Primary address lookup: api.ipify.org for IPv4 and api6.ipify.org for IPv6");
 
   return lines.join("\n");
 }

@@ -7,6 +7,10 @@ import { lookupIPv6 } from "./ipv6.js";
 /**
  * Looks up both address families independently. A failure in one family never
  * discards the other, and the returned object never contains invented values.
+ *
+ * The IPv6 endpoint is IPv6-only: a failure there is normal on an IPv4-only
+ * network. When IPv4 succeeded, that failure stays available to history as an
+ * unknown family but does not turn the result into a warning.
  */
 export async function lookupAddresses({ network, now = Date.now } = {}) {
   if (!network) throw new TypeError("lookupAddresses requires a network client");
@@ -25,20 +29,21 @@ export async function lookupAddresses({ network, now = Date.now } = {}) {
   }
 
   if (v6.status === "fulfilled") {
-    if (v6.value.ipv6) ipv6 = v6.value.ipv6;
-    // Fall back to api64's IPv4 answer only when the dedicated IPv4 call failed.
-    if (!ipv4 && v6.value.ipv4) ipv4 = v6.value.ipv4;
+    ipv6 = v6.value.ipv6;
   } else {
     errors.ipv6 = toErrorInfo(v6.reason);
   }
 
-  // An address is authoritative even if its provider had a problem (fallback).
+  // An address is authoritative even if its provider had a problem.
   if (ipv4) errors.ipv4 = null;
   if (ipv6) errors.ipv6 = null;
 
-  const errorCount = (errors.ipv4 ? 1 : 0) + (errors.ipv6 ? 1 : 0);
   const hasValues = Boolean(ipv4 || ipv6);
-  const status = !hasValues ? "error" : errorCount === 0 ? "ok" : errorCount === 1 ? "partial" : "error";
+  let status = "error";
+  if (hasValues) {
+    if (errors.ipv4) status = "partial";
+    else status = "ok";
+  }
 
   return {
     ipv4,

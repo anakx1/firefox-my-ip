@@ -133,6 +133,29 @@ test("history service does not create duplicate rows for unchanged results", asy
   assert.equal((await service.list()).records.length, 1);
 });
 
+test("a failed family does not notify or record a removal", async () => {
+  const { service, fakeApi, advance, setResult } = makeHarness();
+  await service.setSettings({ notifications: { enabled: true } });
+  setResult({ ipv6: "2001:db8::1" });
+  await service.getResult();
+
+  advance(1_000);
+  setResult({
+    ipv4: null,
+    ipv6: "2001:db8::1",
+    errors: {
+      ipv4: { code: "NETWORK", message: "The IPv4 lookup failed." },
+      ipv6: null
+    }
+  });
+  const output = await service.getResult();
+
+  assert.equal(output.meta.history.recorded, false);
+  assert.equal(output.meta.history.reason, "unknown");
+  assert.equal(fakeApi.created.length, 0);
+  assert.equal((await service.list()).records.length, 1);
+});
+
 test("recordHistory false returns the address without writing history", async () => {
   const { service } = makeHarness();
   const output = await service.getResult({ recordHistory: false, includeIntelligence: false });

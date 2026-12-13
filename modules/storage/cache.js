@@ -50,9 +50,10 @@ function normalizeErrors(value) {
 
 function computeStatus(ipv4, ipv6, errors) {
   if (!ipv4 && !ipv6) return "error";
-  const errorCount = (errors.ipv4 ? 1 : 0) + (errors.ipv6 ? 1 : 0);
-  if (errorCount === 0) return "ok";
-  return errorCount === 1 ? "partial" : "error";
+  // The IPv6 endpoint is IPv6-only. A failed IPv6 lookup with a healthy IPv4
+  // address is an unavailable network family, not a partial outage.
+  if (errors.ipv4) return "partial";
+  return "ok";
 }
 
 function normalizeLastSuccess(raw, nowMs) {

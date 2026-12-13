@@ -14,13 +14,14 @@ function makeResult({
   asn = "AS64500",
   completedAt = START,
   stale = false,
-  intelligenceStatus = "ok"
+  intelligenceStatus = "ok",
+  errors = { ipv4: null, ipv6: null }
 } = {}) {
   return {
     ipv4,
     ipv6,
     status: ipv4 || ipv6 ? "ok" : "error",
-    errors: { ipv4: null, ipv6: null },
+    errors,
     completedAt,
     stale,
     intelligence: {
@@ -123,6 +124,90 @@ test("a temporary intelligence failure does not erase ISP or create a false chan
 
   assert.equal(failedProvider.recorded, false);
   assert.equal(failedProvider.reason, "unchanged");
+});
+
+test("a failed family is unknown and does not record a removal", async () => {
+  const { store, recorder, now } = makeHarness();
+  await recorder.record(makeResult({ ipv6: "2001:db8::1" }));
+  now.advance(1_000);
+
+  const failed = await recorder.record(
+    makeResult({
+      ipv4: null,
+      ipv6: "2001:db8::1",
+      completedAt: now(),
+      errors: {
+        ipv4: { code: "NETWORK", message: "The IPv4 lookup failed." },
+        ipv6: null
+      }
+    })
+  );
+
+  assert.equal(failed.recorded, false);
+  assert.equal(failed.reason, "unknown");
+  const read = await store.readHistory();
+  assert.equal(read.history.records.length, 1);
+  assert.deepEqual(read.history.pendingRemovals, { ipv4: 0, ipv6: 0 });
+});
+
+test("a removal is recorded only after two confirmed absences and survives a restart", async () => {
+  const { area, store, recorder, now } = makeHarness();
+  await recorder.record(makeResult({ ipv6: "2001:db8::1" }));
+  now.advance(1_000);
+
+  const firstAbsence = await recorder.record(
+    makeResult({ ipv4: null, ipv6: "2001:db8::1", completedAt: now() })
+  );
+  assert.equal(firstAbsence.recorded, false);
+  assert.equal(firstAbsence.reason, "pending_removal");
+  assert.deepEqual((await store.readHistory()).history.pendingRemovals, {
+    ipv4: 1,
+    ipv6: 0
+  });
+
+  const restarted = createHistoryStore({ area, now });
+  const restartedRecorder = createHistoryRecorder({
+    store: restarted,
+    now,
+    generateId: () => "hist-removal"
+  });
+  now.advance(1_000);
+  const secondAbsence = await restartedRecorder.record(
+    makeResult({ ipv4: null, ipv6: "2001:db8::1", completedAt: now() })
+  );
+
+  assert.equal(secondAbsence.recorded, true);
+  assert.equal(secondAbsence.record.changeStatus, "ipv4_unavailable");
+  assert.equal(secondAbsence.record.ipv4, null);
+  assert.equal(secondAbsence.record.ipv6, "2001:db8::1");
+  const read = await restarted.readHistory();
+  assert.equal(read.history.records.length, 2);
+  assert.deepEqual(read.history.pendingRemovals, { ipv4: 0, ipv6: 0 });
+});
+
+test("cached results do not count as new observations", async () => {
+  const { store, recorder, now } = makeHarness();
+  await recorder.record(makeResult({ ipv6: "2001:db8::1" }));
+  now.advance(1_000);
+  await recorder.record(makeResult({ ipv4: null, ipv6: "2001:db8::1", completedAt: now() }));
+
+  const cached = await recorder.record(
+    makeResult({ ipv4: null, ipv6: "2001:db8::1", completedAt: now() }),
+    { cached: true }
+  );
+  assert.equal(cached.recorded, false);
+  assert.equal(cached.reason, "cached");
+  assert.deepEqual((await store.readHistory()).history.pendingRemovals, {
+    ipv4: 1,
+    ipv6: 0
+  });
+
+  now.advance(1_000);
+  const confirmed = await recorder.record(
+    makeResult({ ipv4: null, ipv6: "2001:db8::1", completedAt: now() })
+  );
+  assert.equal(confirmed.recorded, true);
+  assert.equal(confirmed.record.changeStatus, "ipv4_unavailable");
 });
 
 test("stale and failed results are never written to history", async () => {

@@ -22,9 +22,10 @@ endpoint checks.
 ## What it does
 
 - Click the globe icon to see your public IP address and network intelligence.
-- **IPv4** comes from `https://api.ipify.org`; **IPv6** comes from
-  `https://api64.ipify.org`. The IPv6 row is always visible and says
-  **Not available** when the network has no IPv6 address.
+- **IPv4** comes from `https://api.ipify.org`; **IPv6** comes from the
+  IPv6-only `https://api6.ipify.org`. The IPv6 row is always visible and says
+  **Not available** when the network has no IPv6 address. A failed IPv6 lookup
+  is treated as an unknown family, not as a warning about the whole connection.
 - Intelligence is resolved for one primary address: **IPv4 if available,
   otherwise IPv6**. The source address and family are shown in the dashboard.
 - **IPWhois** (`https://ipwho.is`) is the default primary intelligence provider.
@@ -167,7 +168,7 @@ modules/
   ip/
     validation.js             strict IPv4/IPv6, canonical comparison, payloads
     ipv4.js                   IPv4 provider (api.ipify.org)
-    ipv6.js                   IPv6 provider (api64.ipify.org, IPv4 fallback)
+    ipv6.js                   IPv6 provider (api6.ipify.org, IPv6-only)
     lookup.js                 independent lookups + per-family status
   intelligence/
     constants.js              provider timeout, TTL and cooldown limits
@@ -872,8 +873,8 @@ auto-reloading during development.
 | `alarms` | opt-in 5/15/30/60 minute monitoring; no in-memory timer |
 | `notifications` (optional) | user-enabled IP/ISP change notifications |
 | `https://api.ipify.org/*` | IPv4 lookup and IPv4 connectivity probe |
-| `https://api64.ipify.org/*` | IPv6 lookup and dual-stack connectivity probe |
-| `https://api6.ipify.org/*` | IPv6-only connectivity probe |
+| `https://api64.ipify.org/*` | dual-stack connectivity probe |
+| `https://api6.ipify.org/*` | IPv6 lookup and IPv6-only connectivity probe |
 | `https://ipwho.is/*` | primary intelligence lookup |
 | `https://api.ipquery.io/*` | fallback intelligence and privacy risk lookup |
 | `https://api.ipapi.is/*` | optional keyed privacy reputation lookup |

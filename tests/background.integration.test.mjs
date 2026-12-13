@@ -66,7 +66,7 @@ test("background entry handles addresses, intelligence, cache, force and stale r
     }
 
     const bad = mode === "bad";
-    const ip = url.includes("api64")
+    const ip = url.includes("api6")
       ? bad
         ? "not:an:ipv6"
         : "2001:db8::1"

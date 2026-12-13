@@ -30,6 +30,7 @@ export const RETENTION_LIMITS = Object.freeze({
 
 export const NOTIFICATION_ID = "my-ip-history";
 export const NOTIFICATION_COOLDOWN_MS = 10 * 60 * 1000;
+export const REMOVAL_CONFIRMATIONS = 2;
 
 export const CHANGE_STATUS = Object.freeze({
   INITIAL: "initial",
@@ -75,11 +76,16 @@ export function createDefaultNotificationState() {
   };
 }
 
+export function createDefaultPendingRemovals() {
+  return { ipv4: 0, ipv6: 0 };
+}
+
 export function createEmptyHistory(now = Date.now) {
   return {
     schemaVersion: HISTORY_SCHEMA_VERSION,
     records: [],
     notificationState: createDefaultNotificationState(),
+    pendingRemovals: createDefaultPendingRemovals(),
     updatedAt: now()
   };
 }

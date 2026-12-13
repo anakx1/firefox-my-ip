@@ -11,7 +11,8 @@ import {
   normalizeHistory,
   normalizeHistoryRecord,
   normalizeHistorySettings,
-  normalizeNotificationState
+  normalizeNotificationState,
+  normalizePendingRemovals
 } from "./schema.js";
 
 function isPlainObject(value) {
@@ -62,6 +63,7 @@ export function pruneHistory(history, retention, now = Date.now()) {
       lastSignature: null,
       lastNotifiedAt: null
     },
+    pendingRemovals: normalizePendingRemovals(history?.pendingRemovals),
     updatedAt: now
   };
 }
@@ -157,7 +159,10 @@ export function createHistoryStore({ area, now = Date.now, onError = () => {} } 
       });
     },
 
-    async appendRecord(record, { retention = DEFAULT_RETENTION } = {}) {
+    async appendRecord(
+      record,
+      { retention = DEFAULT_RETENTION, pendingRemovals } = {}
+    ) {
       return serialized(async () => {
         let read;
         try {
@@ -190,7 +195,11 @@ export function createHistoryStore({ area, now = Date.now, onError = () => {} } 
         const next = pruneHistory(
           {
             ...read.history,
-            records: [normalizedRecord, ...read.history.records]
+            records: [normalizedRecord, ...read.history.records],
+            pendingRemovals:
+              pendingRemovals === undefined
+                ? read.history.pendingRemovals
+                : normalizePendingRemovals(pendingRemovals)
           },
           retention,
           now()
@@ -368,6 +377,30 @@ export function createHistoryStore({ area, now = Date.now, onError = () => {} } 
         }
         const write = await writeHistoryUnsafe(next);
         return { history: write.history ?? read.history, error: write.error };
+      });
+    },
+
+    async writePendingRemovals(pendingRemovals) {
+      return serialized(async () => {
+        let read;
+        try {
+          read = await readHistoryUnsafe();
+        } catch (error) {
+          onError(error);
+          return { saved: false, history: null, error: storageError() };
+        }
+
+        const next = {
+          ...read.history,
+          pendingRemovals: normalizePendingRemovals(pendingRemovals),
+          updatedAt: now()
+        };
+        const write = await writeHistoryUnsafe(next);
+        return {
+          saved: Boolean(write.history),
+          history: write.history ?? read.history,
+          error: write.error
+        };
       });
     },
 
