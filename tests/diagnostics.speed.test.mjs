@@ -41,6 +41,7 @@ test("download test counts streamed bytes, reports progress and calculates speed
     });
 
   const result = await runDownloadTest({
+    streams: 1,
     fetchImpl,
     now: clock,
     timeoutMs: 1_000,
@@ -57,6 +58,58 @@ test("download test counts streamed bytes, reports progress and calculates speed
   assert.equal(progress.at(-1).total, 300);
 });
 
+test("download test uses four parallel streams and reports the shared limit", async () => {
+  const clock = createClock(0);
+  const urls = [];
+  const fetchImpl = async (url) => {
+    urls.push(url);
+    clock.advance(10);
+    return streamResponse({
+      chunks: [new Uint8Array(25)],
+      contentLength: 25
+    });
+  };
+
+  const result = await runDownloadTest({
+    fetchImpl,
+    now: clock,
+    timeoutMs: 1_000,
+    durationMs: 100,
+    maxBytes: 100
+  });
+
+  assert.equal(result.status, "ok");
+  assert.equal(result.streams, 4);
+  assert.equal(result.bytes, 100);
+  assert.equal(result.expectedBytes, 100);
+  assert.equal(result.limitBytes, 100);
+  assert.equal(urls.length, 4);
+  assert.equal(new Set(urls.map((url) => new URL(url).searchParams.get("_diag"))).size, 4);
+  for (const url of urls) {
+    assert.equal(new URL(url).searchParams.get("bytes"), "25");
+  }
+});
+
+test("the shared hard cap stops parallel streams without exceeding it", async () => {
+  const clock = createClock(0);
+  const result = await runDownloadTest({
+    fetchImpl: async () => {
+      clock.advance(10);
+      return streamResponse({ chunks: [new Uint8Array(60)], contentLength: 60 });
+    },
+    now: clock,
+    timeoutMs: 1_000,
+    durationMs: 100,
+    maxBytes: 100
+  });
+
+  assert.equal(result.status, "limit");
+  assert.equal(result.bytes, 100);
+  assert.equal(result.partial, true);
+  assert.equal(result.mbps, null);
+  assert.equal(result.error.code, "LIMIT");
+});
+
 test("download test falls back to arrayBuffer when no stream is available", async () => {
   const clock = createClock(0);
   const fetchImpl = async () => {
@@ -67,7 +120,7 @@ test("download test falls back to arrayBuffer when no stream is available", asyn
     });
   };
 
-  const result = await runDownloadTest({ fetchImpl, now: clock, timeoutMs: 1_000 });
+  const result = await runDownloadTest({ streams: 1, fetchImpl, now: clock, timeoutMs: 1_000 });
 
   assert.equal(result.status, "ok");
   assert.equal(result.bytes, 1_000);
@@ -84,7 +137,7 @@ test("download test flags a Content-Length mismatch but reports actual bytes", a
       onRead: () => clock.advance(10)
     });
 
-  const result = await runDownloadTest({ fetchImpl, now: clock, timeoutMs: 1_000 });
+  const result = await runDownloadTest({ streams: 1, fetchImpl, now: clock, timeoutMs: 1_000 });
 
   assert.equal(result.status, "ok");
   assert.equal(result.bytes, 50);
@@ -94,6 +147,7 @@ test("download test flags a Content-Length mismatch but reports actual bytes", a
 
 test("download test refuses a declared body larger than the byte limit", async () => {
   const result = await runDownloadTest({
+    streams: 1,
     fetchImpl: async () =>
       streamResponse({
         chunks: [new Uint8Array(10)],
@@ -114,6 +168,7 @@ test("download test refuses a declared body larger than the byte limit", async (
 test("download test cancels a stream that exceeds the byte limit", async () => {
   let cancelled = false;
   const result = await runDownloadTest({
+    streams: 1,
     fetchImpl: async () => {
       const response = streamResponse({
         chunks: [new Uint8Array(60), new Uint8Array(60)]
@@ -145,6 +200,7 @@ test("download test cancels a stream that exceeds the byte limit", async () => {
 test("download HTTP errors are reported as endpoint failures, not fake speeds", async () => {
   const clock = createClock(0);
   const result = await runDownloadTest({
+    streams: 1,
     fetchImpl: async () => errorResponse(503),
     now: clock,
     timeoutMs: 1_000
@@ -159,6 +215,7 @@ test("download HTTP errors are reported as endpoint failures, not fake speeds", 
 test("an empty download is invalid and does not produce a fabricated result", async () => {
   const clock = createClock(0);
   const result = await runDownloadTest({
+    streams: 1,
     fetchImpl: async () => okResponse({ body: new Uint8Array(0) }),
     now: clock,
     timeoutMs: 1_000
@@ -196,6 +253,7 @@ test("download cancellation preserves partial byte count without a final speed",
   });
 
   const promise = runDownloadTest({
+    streams: 1,
     fetchImpl,
     signal: controller.signal,
     now: clock,
@@ -232,6 +290,7 @@ test("download timeout is explicit and keeps any partial bytes", async () => {
   });
 
   const result = await runDownloadTest({
+    streams: 1,
     fetchImpl,
     now: clock,
     timeoutMs: 10

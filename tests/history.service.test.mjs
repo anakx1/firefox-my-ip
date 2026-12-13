@@ -251,7 +251,8 @@ test("a monitoring alarm performs a forced check and records only real changes",
   const unchanged = await service.monitorOnce();
   assert.equal(unchanged.checked, true);
   assert.equal(unchanged.recorded, false);
-  assert.equal(calls.at(-1).force, true);
+  assert.equal(calls.at(-1).forceAddress, true);
+  assert.notEqual(calls.at(-1).force, true);
   assert.equal((await service.list()).records.length, 1);
 
   advance(5_000);

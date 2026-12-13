@@ -116,7 +116,10 @@ export function createHistoryService({
     }
 
     try {
-      const output = await getResult({ force: true });
+      // Scheduled checks need a fresh address but should not force every
+      // intelligence provider. The IP-keyed intelligence cache is reused while
+      // fresh and naturally refetched when the address changes or it expires.
+      const output = await getResult({ forceAddress: true });
       const history = await observe(output?.result, output?.meta);
       return {
         checked: true,

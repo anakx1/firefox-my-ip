@@ -1,6 +1,6 @@
 "use strict";
 
-import { classifyIp } from "../ip/validation.js";
+import { classifyIp, isSameIp } from "../ip/validation.js";
 import {
   INTELLIGENCE_FAILURE_TTL_MS,
   INTELLIGENCE_SUCCESS_TTL_MS,
@@ -15,6 +15,8 @@ import {
 } from "../intelligence/normalize.js";
 
 export const INTELLIGENCE_SCHEMA_VERSION = 1;
+export const INTELLIGENCE_CACHE_SCHEMA_VERSION = 2;
+export const INTELLIGENCE_CACHE_MAX_IPS = 20;
 export const INTELLIGENCE_KEY = "ipIntel";
 export const COOLDOWNS_KEY = "intelProviderCooldowns";
 
@@ -189,6 +191,69 @@ export function normalizeIntelCacheEntry(raw, now = Date.now()) {
   };
 }
 
+function normalizeIntelCache(raw, nowMs) {
+  if (!isPlainObject(raw) || raw.schemaVersion !== INTELLIGENCE_CACHE_SCHEMA_VERSION) return null;
+  if (!Array.isArray(raw.entries)) return null;
+
+  const seen = new Set();
+  const entries = [];
+  for (const item of raw.entries) {
+    if (!isPlainObject(item)) continue;
+    const entry = normalizeIntelCacheEntry(item.entry, nowMs);
+    const ip = entry?.result?.ip ?? null;
+    if (!entry || !ip || seen.has(ip)) continue;
+    seen.add(ip);
+
+    const lastUsedAt = Number(item.lastUsedAt);
+    entries.push({
+      entry,
+      lastUsedAt:
+        Number.isFinite(lastUsedAt) && lastUsedAt > 0
+          ? Math.min(lastUsedAt, nowMs + MAX_CLOCK_SKEW_MS)
+          : entry.completedAt
+    });
+  }
+
+  entries.sort((left, right) => right.lastUsedAt - left.lastUsedAt);
+  return {
+    schemaVersion: INTELLIGENCE_CACHE_SCHEMA_VERSION,
+    entries: entries.slice(0, INTELLIGENCE_CACHE_MAX_IPS)
+  };
+}
+
+function storedIntelCache(raw, nowMs) {
+  const cache = normalizeIntelCache(raw, nowMs);
+  if (cache) return { cache, legacy: false };
+
+  const legacy = normalizeIntelCacheEntry(raw, nowMs);
+  if (legacy?.result?.ip) {
+    return {
+      cache: {
+        schemaVersion: INTELLIGENCE_CACHE_SCHEMA_VERSION,
+        entries: [{ entry: legacy, lastUsedAt: legacy.completedAt }]
+      },
+      legacy: true
+    };
+  }
+
+  return {
+    cache: { schemaVersion: INTELLIGENCE_CACHE_SCHEMA_VERSION, entries: [] },
+    legacy: false
+  };
+}
+
+function cacheContainer(entries) {
+  return {
+    schemaVersion: INTELLIGENCE_CACHE_SCHEMA_VERSION,
+    entries: entries.slice(0, INTELLIGENCE_CACHE_MAX_IPS)
+  };
+}
+
+function entryIndex(entries, ip) {
+  if (!ip) return 0;
+  return entries.findIndex((item) => isSameIp(item.entry.result.ip, ip));
+}
+
 export function isIntelFresh(entry, now = Date.now()) {
   if (!isPlainObject(entry)) return false;
   if (!Number.isFinite(entry.completedAt) || !Number.isFinite(entry.expiresAt)) return false;
@@ -227,10 +292,37 @@ export function createIntelligenceStorage({ area, now = Date.now, onError = () =
   }
 
   return {
-    async readIntel() {
+    async readIntel(ip = null) {
       try {
+        const nowMs = now();
         const data = await area.get([INTELLIGENCE_KEY]);
-        return normalizeIntelCacheEntry(data?.[INTELLIGENCE_KEY], now());
+        const { cache, legacy } = storedIntelCache(data?.[INTELLIGENCE_KEY], nowMs);
+
+        if (legacy) {
+          try {
+            await area.set({ [INTELLIGENCE_KEY]: cache });
+          } catch (error) {
+            onError(error);
+          }
+        }
+
+        const index = entryIndex(cache.entries, ip);
+        if (index < 0 || cache.entries.length === 0) return null;
+        const found = cache.entries[index];
+
+        // Access promotes the entry for LRU eviction. A failed promotion write
+        // is non-fatal; the current read still succeeds.
+        if (index > 0) {
+          cache.entries.splice(index, 1);
+          cache.entries.unshift({ ...found, lastUsedAt: nowMs });
+          try {
+            await area.set({ [INTELLIGENCE_KEY]: cacheContainer(cache.entries) });
+          } catch (error) {
+            onError(error);
+          }
+        }
+
+        return found.entry;
       } catch (error) {
         onError(error);
         return null;
@@ -239,9 +331,18 @@ export function createIntelligenceStorage({ area, now = Date.now, onError = () =
 
     async writeIntel(entry) {
       try {
-        const normalized = normalizeIntelCacheEntry(entry, now());
-        if (!normalized) return false;
-        await area.set({ [INTELLIGENCE_KEY]: normalized });
+        const nowMs = now();
+        const normalized = normalizeIntelCacheEntry(entry, nowMs);
+        const ip = normalized?.result?.ip ?? null;
+        if (!normalized || !ip) return false;
+
+        const data = await area.get([INTELLIGENCE_KEY]);
+        const { cache } = storedIntelCache(data?.[INTELLIGENCE_KEY], nowMs);
+        const entries = cache.entries.filter(
+          (item) => !isSameIp(item.entry.result.ip, ip)
+        );
+        entries.unshift({ entry: normalized, lastUsedAt: nowMs });
+        await area.set({ [INTELLIGENCE_KEY]: cacheContainer(entries) });
         return true;
       } catch (error) {
         onError(error);

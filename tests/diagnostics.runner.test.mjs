@@ -27,10 +27,10 @@ function makeFetch({ latencyControl = null } = {}) {
     if (parsed.hostname === "speed.cloudflare.com" && parsed.pathname === "/__down") {
       const bytes = Number(parsed.searchParams.get("bytes"));
       if (bytes === 1) return latencyControl?.(options) ?? okResponse({ body: "0" });
-      if (bytes === 5_000_000) {
+      if (bytes > 1_000_000) {
         return streamResponse({
-          chunks: [new Uint8Array(5_000_000)],
-          contentLength: 5_000_000
+          chunks: [new Uint8Array(bytes)],
+          contentLength: bytes
         });
       }
       return okResponse();
@@ -95,13 +95,14 @@ test("selected speed tests are measured and counted in data usage", async () => 
 
   assert.equal(result.status, "ok");
   assert.equal(result.download.status, "ok");
-  assert.equal(result.download.bytes, 5_000_000);
+  assert.equal(result.download.bytes, 40_000_000);
+  assert.equal(result.download.streams, 4);
   assert.equal(result.upload.status, "ok");
   assert.equal(result.upload.bytes, 1_000_000);
   assert.deepEqual(result.dataUsage, {
-    downloaded: 5_000_000,
+    downloaded: 40_000_000,
     uploaded: 1_000_000,
-    total: 6_000_000
+    total: 41_000_000
   });
 });
 

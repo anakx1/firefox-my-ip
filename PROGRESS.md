@@ -33,7 +33,14 @@ Status: complete.
 
 ## Phase 3: Efficiency
 
-Status: pending.
+Status: complete.
+
+- Scheduled monitoring now uses `forceAddress: true`, so the address refreshes but intelligence uses the IP-keyed cache until it expires or the address changes. The manual Refresh button still forces both.
+- Intelligence storage is a v2 container with at most 20 IP entries and LRU promotion on read. The old single-entry `ipIntel` schema is migrated on read; malformed or oversized data is discarded safely.
+- The optional download test now uses four parallel streams, an 8-second target and a shared hard cap of 40 MB. Cancellation aborts every stream, progress is aggregated, and the expected data use is disclosed before starting.
+- Added tests for address-only forcing, the 20-IP LRU and migration, parallel stream requests, the hard cap, runner data usage, and the diagnostics disclosure.
+- Verification: 460 tests passed; `web-ext lint` reported 0 errors and the same 2 Phase 4 version warnings."})
+
 
 ## Phase 4: Compatibility
 
@@ -60,3 +67,4 @@ Nothing yet.
 - Phase 0: `npm test` 446/446 passed. `npx web-ext lint` 0 errors, 2 warnings.
 - Phase 1: `npm test` 451/451 passed. `npx web-ext lint` 0 errors, 2 warnings.
 - Phase 2: `npm test` 455/455 passed. `npx web-ext lint` 0 errors, 2 warnings.
+- Phase 3: `npm test` 460/460 passed. `npx web-ext lint` 0 errors, 2 warnings.

@@ -2,6 +2,9 @@
 
 import {
   DOWNLOAD_BYTES,
+  DOWNLOAD_DURATION_MS,
+  DOWNLOAD_MAX_BYTES,
+  DOWNLOAD_STREAMS,
   DOWNLOAD_URL,
   SPEED_TIMEOUT_MS,
   UPLOAD_BYTES,
@@ -66,7 +69,7 @@ export function createTestPayload(sizeBytes) {
   return payload;
 }
 
-export async function runDownloadTest({
+async function runSingleDownloadTest({
   url = DOWNLOAD_URL,
   fetchImpl = globalThis.fetch,
   signal,
@@ -300,6 +303,285 @@ export async function runDownloadTest({
       error: speedError(status, timeoutMs)
     };
   } finally {
+    scope.cleanup();
+  }
+}
+
+function downloadStreamUrl(baseUrl, bytes, seed) {
+  try {
+    const parsed = new URL(baseUrl);
+    parsed.searchParams.set("bytes", String(bytes));
+    parsed.searchParams.set("_diag", String(Math.floor(seed)));
+    return parsed.toString();
+  } catch {
+    const separator = baseUrl.includes("?") ? "&" : "?";
+    return `${baseUrl}${separator}bytes=${bytes}&_diag=${Math.floor(seed)}`;
+  }
+}
+
+/**
+ * Parallel speed test: four streams, an eight-second target and a shared hard
+ * byte cap. The limit is enforced while reading, so a fast connection cannot
+ * consume more than the advertised maximum. The caller's cancel signal and the
+ * timeout scope abort every stream together.
+ */
+export async function runDownloadTest({
+  url = DOWNLOAD_URL,
+  fetchImpl = globalThis.fetch,
+  signal,
+  timeoutMs = SPEED_TIMEOUT_MS,
+  durationMs = DOWNLOAD_DURATION_MS,
+  maxBytes = DOWNLOAD_MAX_BYTES,
+  streams = DOWNLOAD_STREAMS,
+  now = defaultNow,
+  onProgress = () => {}
+} = {}) {
+  const byteLimit =
+    Number.isFinite(maxBytes) && maxBytes > 0 ? Math.floor(maxBytes) : DOWNLOAD_BYTES;
+  const streamCount = Math.min(
+    8,
+    Math.max(1, Number.isFinite(streams) ? Math.trunc(streams) : DOWNLOAD_STREAMS)
+  );
+  const effectiveDuration =
+    Number.isFinite(durationMs) && durationMs > 0 ? Math.floor(durationMs) : DOWNLOAD_DURATION_MS;
+
+  if (streamCount === 1) {
+    const single = await runSingleDownloadTest({
+      url,
+      fetchImpl,
+      signal,
+      timeoutMs,
+      maxBytes: byteLimit,
+      now,
+      onProgress
+    });
+    return { ...single, streams: 1, durationMs: effectiveDuration, limitBytes: byteLimit };
+  }
+
+  const empty = (status, error = speedError(status, timeoutMs)) => ({
+    status,
+    url,
+    bytes: 0,
+    expectedBytes: null,
+    elapsedMs: 0,
+    mbps: null,
+    httpStatus: null,
+    streams: streamCount,
+    durationMs: effectiveDuration,
+    limitBytes: byteLimit,
+    partial: false,
+    error
+  });
+
+  if (signal?.aborted) return empty("cancelled");
+  if (typeof fetchImpl !== "function") return empty("network_error");
+
+  const startedAt = now();
+  const timeBudgetMs = Math.min(
+    Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : SPEED_TIMEOUT_MS,
+    effectiveDuration
+  );
+  const scope = createAbortScope(signal, timeBudgetMs);
+  const stopController = new AbortController();
+  const stopAll = () => stopController.abort(scope.signal.reason);
+  scope.signal.addEventListener("abort", stopAll, { once: true });
+
+  const streamBytes = Math.max(1, Math.floor(byteLimit / streamCount));
+  const expectedByStream = new Array(streamCount).fill(null);
+  let bytes = 0;
+  let capExceeded = false;
+  let declaredLimitExceeded = false;
+
+  const expectedSum = () => {
+    const known = expectedByStream.filter((value) => Number.isFinite(value) && value > 0);
+    if (known.length === 0) return null;
+    return known.reduce((total, value) => total + value, 0);
+  };
+
+  const progressTotal = () => {
+    const expected = expectedSum();
+    return expected !== null && expected <= byteLimit ? expected : byteLimit;
+  };
+
+  const reportProgress = () => {
+    safeProgress(onProgress, {
+      bytes,
+      total: progressTotal(),
+      elapsedMs: Math.max(0, now() - startedAt)
+    });
+  };
+
+  const reserve = (amount) => {
+    const remaining = byteLimit - bytes;
+    if (remaining <= 0) return 0;
+    const accepted = Math.min(remaining, amount);
+    bytes += accepted;
+    return accepted;
+  };
+
+  const readStream = async (index) => {
+    let streamRead = 0;
+    let declared = null;
+    let httpStatus = null;
+
+    try {
+      const requestUrl = downloadStreamUrl(url, streamBytes, startedAt + index);
+      const response = await fetchImpl(requestUrl, {
+        cache: "no-store",
+        credentials: "omit",
+        redirect: "follow",
+        referrerPolicy: "no-referrer",
+        signal: stopController.signal
+      });
+
+      if (!response || typeof response.ok !== "boolean") {
+        return { status: "invalid_response", bytes: 0, declared: null, httpStatus: null };
+      }
+
+      httpStatus = Number.isFinite(response.status) ? response.status : null;
+      const contentLength = Number(response.headers?.get?.("content-length"));
+      if (Number.isFinite(contentLength) && contentLength > 0) {
+        declared = contentLength;
+        expectedByStream[index] = contentLength;
+      }
+
+      if (!response.ok) {
+        return { status: "http_error", bytes: 0, declared, httpStatus };
+      }
+
+      if (declared !== null && declared > byteLimit) {
+        cancelBody(response);
+        declaredLimitExceeded = true;
+        stopAll();
+        return { status: "limit", bytes: 0, declared, httpStatus };
+      }
+
+      if (response.body && typeof response.body.getReader === "function") {
+        const reader = response.body.getReader();
+        try {
+          for (;;) {
+            if (capExceeded) break;
+            const { done, value } = await reader.read();
+            if (done) break;
+            const incoming = value?.byteLength ?? 0;
+            if (incoming <= 0) continue;
+
+            const accepted = reserve(incoming);
+            streamRead += accepted;
+            reportProgress();
+
+            if (accepted < incoming) {
+              capExceeded = true;
+              stopAll();
+              try {
+                await reader.cancel();
+              } catch {
+                // The limit result is authoritative even if cancellation fails.
+              }
+              break;
+            }
+          }
+        } finally {
+          try {
+            reader.releaseLock?.();
+          } catch {
+            // Ignore an already-released stream.
+          }
+        }
+        return {
+          status: capExceeded ? "limit" : "ok",
+          bytes: streamRead,
+          declared,
+          httpStatus
+        };
+      }
+
+      if (typeof response.arrayBuffer === "function") {
+        const buffer = await response.arrayBuffer();
+        const incoming = buffer && Number.isFinite(buffer.byteLength) ? buffer.byteLength : 0;
+        const accepted = reserve(incoming);
+        streamRead += accepted;
+        reportProgress();
+        if (accepted < incoming) {
+          capExceeded = true;
+          stopAll();
+        }
+        return {
+          status: capExceeded ? "limit" : incoming > 0 ? "ok" : "invalid_response",
+          bytes: streamRead,
+          declared,
+          httpStatus
+        };
+      }
+
+      return { status: "invalid_response", bytes: streamRead, declared, httpStatus };
+    } catch {
+      if (capExceeded) {
+        return { status: "limit", bytes: streamRead, declared, httpStatus };
+      }
+      if (signal?.aborted) {
+        return { status: "cancelled", bytes: streamRead, declared, httpStatus };
+      }
+      if (scope.timedOut()) {
+        return { status: "timeout", bytes: streamRead, declared, httpStatus };
+      }
+      return { status: "network_error", bytes: streamRead, declared, httpStatus };
+    }
+  };
+
+  try {
+    reportProgress();
+    const results = await Promise.all(
+      Array.from({ length: streamCount }, (_, index) => readStream(index))
+    );
+
+    const elapsedMs = Math.max(0, now() - startedAt);
+    const expectedBytes = expectedSum();
+    const durationReached = scope.timedOut() && effectiveDuration <= timeoutMs;
+    const anyOk = results.some((result) => result.status === "ok");
+    const firstHttpStatus =
+      results.find((result) => Number.isFinite(result.httpStatus))?.httpStatus ?? null;
+    const streamErrors = results.filter(
+      (result) => result.status !== "ok" && result.status !== "limit"
+    );
+
+    let status;
+    if (signal?.aborted) {
+      status = "cancelled";
+    } else if (capExceeded || declaredLimitExceeded) {
+      status = "limit";
+    } else if (bytes > 0 && (anyOk || durationReached)) {
+      status = "ok";
+    } else if (results.every((result) => result.status === "timeout")) {
+      status = "timeout";
+    } else if (results.some((result) => result.status === "http_error")) {
+      status = "http_error";
+    } else if (results.some((result) => result.status === "invalid_response")) {
+      status = "invalid_response";
+    } else {
+      status = "network_error";
+    }
+
+    const allCompleted = results.every((result) => result.status === "ok");
+    return {
+      status,
+      url,
+      bytes,
+      expectedBytes,
+      elapsedMs,
+      mbps: status === "ok" ? calculateMbps(bytes, elapsedMs) : null,
+      httpStatus: firstHttpStatus,
+      streams: streamCount,
+      durationMs: effectiveDuration,
+      limitBytes: byteLimit,
+      contentLengthMismatch:
+        status === "ok" && allCompleted && expectedBytes !== null && expectedBytes !== bytes,
+      partial: bytes > 0 && bytes < (expectedBytes ?? byteLimit),
+      streamErrors,
+      error: status === "ok" ? null : speedError(status, timeoutMs)
+    };
+  } finally {
+    scope.signal.removeEventListener("abort", stopAll);
     scope.cleanup();
   }
 }

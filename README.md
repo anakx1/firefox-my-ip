@@ -127,10 +127,11 @@ diagnostics, privacy checks or network tools.
 - IPv4 and IPv6 can resolve to different locations or providers. The dashboard
   labels the single address used for the intelligence profile; it does not
   combine two profiles.
-- Diagnostics contact ipify and Cloudflare directly. Optional speed tests
-  download **5,000,000 bytes** and upload **1,000,000 bytes of generated test
-  data**. They are off by default, are never run automatically, and never read
-  or upload personal files.
+- Diagnostics contact ipify and Cloudflare directly. The optional download test
+  uses **4 parallel streams** for up to **8 seconds** with a hard **40 MB** cap;
+  the upload test sends **1,000,000 bytes of generated test data**. Both are off
+  by default, are never run automatically, and never read or upload personal
+  files. The expected data use is shown before the test starts.
 - Full diagnostics results stay in page memory until exported. The dashboard
   stores only a privacy-safe last-run summary: overall status, connectivity
   statuses, latency statistics, byte totals, an error count and timestamps. No
@@ -309,9 +310,13 @@ background message protocol and do not read or write the Phase 2 caches.
 - **HTTP latency:** five samples against
   `https://speed.cloudflare.com/__down?bytes=1`, with minimum, maximum, average,
   median, successful and failed counts. This is HTTP round-trip time, not ICMP.
-- **Download (optional):** streams 5,000,000 bytes from
-  `https://speed.cloudflare.com/__down?bytes=5000000`, counts actual received
-  bytes, reports progress and supports cancellation.
+- **Download (optional):** opens four parallel streams to
+  `https://speed.cloudflare.com/__down`, targets about 8 seconds, enforces a
+  shared hard cap of 40 MB, counts actual received bytes, reports progress and
+  supports cancellation. A fast link can finish at the cap before 8 seconds.
+
+- **Download data use:** up to 40 MB, shown in the page before the test starts.
+  The cap is checked while reading so parallel streams cannot exceed it.
 - **Upload (optional):** sends 1,000,000 bytes of generated data to
   `https://speed.cloudflare.com/__up` using XMLHttpRequest upload progress.
   The endpoint was verified to support POST and CORS. No personal file is read.

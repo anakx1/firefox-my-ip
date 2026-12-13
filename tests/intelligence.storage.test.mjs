@@ -13,6 +13,7 @@ import {
 } from "../modules/intelligence/result.js";
 import {
   COOLDOWNS_KEY,
+  INTELLIGENCE_CACHE_SCHEMA_VERSION,
   INTELLIGENCE_KEY,
   INTELLIGENCE_SCHEMA_VERSION,
   buildIntelCacheEntry,
@@ -256,6 +257,52 @@ test("intelligence storage reads, writes and clears safely", async () => {
 
   assert.equal(await storage.clearIntel(), true);
   assert.equal(await storage.readIntel(), null);
+});
+
+test("intelligence storage migrates the single legacy entry", async () => {
+  const clock = createClock(NOW);
+  const legacy = buildIntelCacheEntry(success(), { now: NOW });
+  const area = createFakeArea({ [INTELLIGENCE_KEY]: legacy });
+  const storage = createIntelligenceStorage({ area, now: clock });
+
+  const read = await storage.readIntel("203.0.113.7");
+  assert.equal(read.result.ip, "203.0.113.7");
+  assert.equal(read.result.data.city, "Brisbane");
+
+  const stored = area.data.get(INTELLIGENCE_KEY);
+  assert.equal(stored.schemaVersion, INTELLIGENCE_CACHE_SCHEMA_VERSION);
+  assert.equal(stored.entries.length, 1);
+  assert.equal(stored.entries[0].entry.result.ip, "203.0.113.7");
+});
+
+test("intelligence storage keeps the 20 most recently used IPs", async () => {
+  const clock = createClock(NOW);
+  const area = createFakeArea();
+  const storage = createIntelligenceStorage({ area, now: clock });
+  const ipAt = (index) => `198.51.100.${index}`;
+
+  for (let index = 1; index <= 20; index += 1) {
+    clock.advance(1_000);
+    const entry = buildIntelCacheEntry(success({ ip: ipAt(index) }), {
+      now: clock.value()
+    });
+    assert.equal(await storage.writeIntel(entry), true);
+  }
+
+  // Promote IP 1 so IP 2 is now the least recently used entry.
+  clock.advance(1_000);
+  assert.equal((await storage.readIntel(ipAt(1))).result.ip, ipAt(1));
+
+  clock.advance(1_000);
+  await storage.writeIntel(
+    buildIntelCacheEntry(success({ ip: ipAt(21) }), { now: clock.value() })
+  );
+
+  assert.equal(await storage.readIntel(ipAt(2)), null);
+  assert.equal((await storage.readIntel(ipAt(1))).result.ip, ipAt(1));
+  assert.equal((await storage.readIntel(ipAt(21))).result.ip, ipAt(21));
+  assert.equal((await storage.readIntel(ipAt(3))).result.ip, ipAt(3));
+  assert.equal(area.data.get(INTELLIGENCE_KEY).entries.length, 20);
 });
 
 test("intelligence storage failures are non-fatal", async () => {

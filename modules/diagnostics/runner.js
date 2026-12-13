@@ -2,7 +2,9 @@
 
 import {
   CONNECTIVITY_TIMEOUT_MS,
-  DOWNLOAD_BYTES,
+  DOWNLOAD_DURATION_MS,
+  DOWNLOAD_MAX_BYTES,
+  DOWNLOAD_STREAMS,
   LATENCY_INTERVAL_MS,
   LATENCY_SAMPLES,
   LATENCY_TIMEOUT_MS,
@@ -172,7 +174,9 @@ export async function runDiagnostics({
             fetchImpl,
             signal,
             timeoutMs: speedTimeoutMs,
-            maxBytes: DOWNLOAD_BYTES,
+            durationMs: DOWNLOAD_DURATION_MS,
+            maxBytes: DOWNLOAD_MAX_BYTES,
+            streams: DOWNLOAD_STREAMS,
             now,
             onProgress: (progress) => notifyProgress(onProgress, "download", progress)
           });

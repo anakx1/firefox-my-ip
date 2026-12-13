@@ -11,11 +11,14 @@ export const SPEED_TIMEOUT_MS = 45_000;
 export const LATENCY_SAMPLES = 5;
 export const LATENCY_INTERVAL_MS = 100;
 
-export const DOWNLOAD_BYTES = 5_000_000;
+export const DOWNLOAD_DURATION_MS = 8_000;
+export const DOWNLOAD_STREAMS = 4;
+export const DOWNLOAD_MAX_BYTES = 40_000_000;
+export const DOWNLOAD_BYTES = DOWNLOAD_MAX_BYTES;
 export const UPLOAD_BYTES = 1_000_000;
 
 export const LATENCY_URL = "https://speed.cloudflare.com/__down?bytes=1";
-export const DOWNLOAD_URL = `https://speed.cloudflare.com/__down?bytes=${DOWNLOAD_BYTES}`;
+export const DOWNLOAD_URL = "https://speed.cloudflare.com/__down";
 export const UPLOAD_URL = "https://speed.cloudflare.com/__up";
 
 export const CONNECTIVITY_ENDPOINTS = Object.freeze([

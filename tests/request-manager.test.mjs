@@ -61,6 +61,37 @@ test("force bypasses a fresh cache", async () => {
   assert.equal(output.result.ipv4, "198.51.100.7");
 });
 
+test("forceAddress refreshes the address without forcing intelligence", async () => {
+  const clock = createClock(NOW);
+  let lookupCalls = 0;
+  const intelligenceCalls = [];
+  const intelligence = {
+    async getIntelligence(options) {
+      intelligenceCalls.push({ ...options });
+      return { status: "ok", ip: options.ip, family: options.family };
+    }
+  };
+  const lookup = async ({ now }) => {
+    lookupCalls += 1;
+    return makeAttempt({ ipv4: "198.51.100.7", startedAt: now(), completedAt: now() });
+  };
+
+  const { manager } = setup({
+    initial: cachedSuccess(clock, "203.0.113.7"),
+    lookup,
+    intelligence,
+    clock
+  });
+  const output = await manager.getResult({ forceAddress: true });
+
+  assert.equal(lookupCalls, 1);
+  assert.equal(output.meta.cached, false);
+  assert.equal(output.result.ipv4, "198.51.100.7");
+  assert.deepEqual(intelligenceCalls, [
+    { ip: "198.51.100.7", family: "ipv4", force: false }
+  ]);
+});
+
 test("simultaneous unforced calls share one lookup", async () => {
   const clock = createClock(NOW);
   let calls = 0;

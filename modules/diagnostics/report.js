@@ -62,6 +62,11 @@ function appendSpeedSection(lines, title, result, options = {}) {
   if (options.showPayload && Number.isFinite(result.payloadBytes)) {
     lines.push(`Payload: ${formatBytes(result.payloadBytes)} of generated test data.`);
   }
+  if (Number.isFinite(result.streams) && result.streams > 1) {
+    lines.push(
+      `Streams: ${result.streams}; target: up to ${formatDuration(result.durationMs)}; hard cap: ${formatBytes(result.limitBytes)}.`
+    );
+  }
   if (Number.isFinite(result.httpStatus)) {
     lines.push(`HTTP status: ${result.httpStatus}.`);
   }

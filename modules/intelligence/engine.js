@@ -96,7 +96,7 @@ export function createIntelligenceEngine({
         : registry;
 
     const nowMs = now();
-    const previous = await storage.readIntel();
+    const previous = await storage.readIntel(ip);
     const cooldowns = await storage.readCooldowns();
     const cachedProviderId = previous?.result?.provider?.id ?? null;
     const fullRegistry =
