@@ -39,12 +39,19 @@ Status: complete.
 - Intelligence storage is a v2 container with at most 20 IP entries and LRU promotion on read. The old single-entry `ipIntel` schema is migrated on read; malformed or oversized data is discarded safely.
 - The optional download test now uses four parallel streams, an 8-second target and a shared hard cap of 40 MB. Cancellation aborts every stream, progress is aggregated, and the expected data use is disclosed before starting.
 - Added tests for address-only forcing, the 20-IP LRU and migration, parallel stream requests, the hard cap, runner data usage, and the diagnostics disclosure.
-- Verification: 460 tests passed; `web-ext lint` reported 0 errors and the same 2 Phase 4 version warnings."})
+- Verification: 460 tests passed; `web-ext lint` reported 0 errors and the same 2 Phase 4 version warnings.
 
 
 ## Phase 4: Compatibility
 
-Status: pending.
+Status: complete.
+
+- Raised `browser_specific_settings.gecko.strict_min_version` from `112.0` to `140.0`. The newest required manifest key is `data_collection_permissions`, introduced in Firefox 140. Other floors are MV3 `host_permissions` (Firefox 101), module background scripts (Firefox 112), and `optional_host_permissions` (Firefox 128).
+- Declared Firefox for Android 142+ with `browser_specific_settings.gecko_android.strict_min_version`, because Android gained `data_collection_permissions` in 142. Lint no longer warns about either target.
+- Moved optional origin patterns from `optional_permissions` to `optional_host_permissions`. `optional_permissions` now contains only `notifications`; no origin remains in the wrong key.
+- Android compatibility review for APIs used or planned: `contextMenus` and keyboard `commands` are unsupported on Firefox for Android, so Phase 7 quick actions must be skipped there. `action` is mirrored to Android but badges may not be visible on every build, so Phase 5 badge updates must be best-effort. `notifications`, `alarms`, `tabs`, `permissions`, `storage`, WebRTC STUN, and `optional_host_permissions` are available on the declared Android floor.
+- Data collection review: `data_collection_permissions.required` still says `["none"]`, which does not match the core IP/location flow. The extension automatically sends the public IP to lookup providers and receives approximate location, ISP/ASN, and reputation data; user-initiated DNS/RDAP/diagnostics also send the queried address or hostname to third parties. Proposed value for approval: `required: ["locationInfo", "personallyIdentifyingInfo"]`. Rationale: location is returned by the intelligence providers, and the public IP is transmitted as identifying network data. If Mozilla classifies an IP address as technical rather than identifying data, `["locationInfo"]` is the minimum. **Not applied pending approval.**
+- Updated manifest tests and the privacy/network-tools manifest assertions to enforce the new key separation and version floors. Updated the README compatibility, Android limitation, and speed data-use notes.
 
 ## Phase 5: VPN watchdog and badge
 
@@ -68,3 +75,4 @@ Nothing yet.
 - Phase 1: `npm test` 451/451 passed. `npx web-ext lint` 0 errors, 2 warnings.
 - Phase 2: `npm test` 455/455 passed. `npx web-ext lint` 0 errors, 2 warnings.
 - Phase 3: `npm test` 460/460 passed. `npx web-ext lint` 0 errors, 2 warnings.
+- Phase 4: `npm test` 460/460 passed. `npx web-ext lint` 0 errors, 0 warnings.

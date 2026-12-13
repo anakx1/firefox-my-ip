@@ -98,8 +98,8 @@ test("network tools are included in packaging and the manifest advertises them",
   assert.equal(manifest.version, "1.8.0");
   assert.ok(manifest.host_permissions.includes("https://cloudflare-dns.com/*"));
   assert.ok(manifest.host_permissions.includes("https://rdap.org/*"));
-  assert.ok(manifest.optional_permissions.includes("https://dns.google/*"));
-  assert.ok(manifest.optional_permissions.includes("https://*/*"));
+  assert.ok(manifest.optional_host_permissions.includes("https://dns.google/*"));
+  assert.ok(manifest.optional_host_permissions.includes("https://*/*"));
   assert.match(manifest.description, /network tools/i);
   assert.match(manifest.description, /dashboard/i);
 });

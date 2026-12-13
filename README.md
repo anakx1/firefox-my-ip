@@ -160,7 +160,7 @@ diagnostics, privacy checks or network tools.
 ## Architecture
 
 ```
-manifest.json                 MV3, module background, minimum Firefox 112
+manifest.json                 MV3, module background, minimum Firefox 140 (Android 142)
 background/
   background.js               entry: wires network, caches, providers, manager, history
   message-handler.js          sender/protocol validation + response envelopes
@@ -650,7 +650,7 @@ Intelligence cache:
 
 ## Development
 
-Requires Node 20+ (tested on Node 24) and Firefox 112+ to load the extension.
+Requires Node 20+ (tested on Node 24) and Firefox 140+ (Firefox for Android 142+) to load the extension.
 
 ```sh
 npm test        # node:test suite (unit + integration, no dependencies)
@@ -897,13 +897,14 @@ auto-reloading during development.
 No clipboard or `tabs` permission is required: the popup copies in response to
 a click and opens diagnostics/privacy/history/tools with `tabs.create` for URLs
 inside the extension. The bash.ws host permission and `notifications` are
-optional and requested from the user when their features are enabled. The
-endpoint checker uses the Firefox 112-compatible optional `https://*/*` host
-declaration, but the page requests only the hostname entered; Firefox match
-patterns grant that hostname on all ports. Access is not granted until the user
-approves that request. WebRTC STUN traffic uses the
-browser's built-in STUN client and needs no host permission. Firefox does not
-allow `alarms` to be optional, so it is a required permission.
+optional and requested from the user when their features are enabled. Optional
+hosts are declared with `optional_host_permissions`, which Firefox supports
+from version 128. The endpoint checker's `https://*/*` entry lets the page
+request only the hostname entered; Firefox match patterns grant that hostname on
+all ports. Access is not granted until the user approves that request. WebRTC
+STUN traffic uses the browser's built-in STUN client and needs no host
+permission. Firefox does not allow `alarms` to be optional, so it is a required
+permission.
 
 ## Limits and notes
 
@@ -914,19 +915,28 @@ allow `alarms` to be optional, so it is a required permission.
 - Providers can change their response shape or rate limits. The extension treats
   malformed, mismatched or unavailable data as an explicit error instead of
   inventing values.
-- Firefox MV3 uses a background **event page**, not a service worker. Module
-  background scripts require Firefox 112, hence `strict_min_version: "112.0"`.
-- The `data_collection_permissions` key declares `"none"` for AMO. The extension
-  transmits only the public IP needed for the requested lookup and
+- Firefox MV3 uses a background **event page**, not a service worker. The
+  manifest's compatibility floor is driven by the newest required keys:
+  `host_permissions` needs Firefox 101, `optional_host_permissions` needs 128,
+  and `data_collection_permissions` needs Firefox 140 on desktop and Firefox for
+  Android 142. The manifest therefore declares 140 desktop and 142 Android.
+- The `data_collection_permissions` key currently declares `"none"` for AMO.
+  The extension transmits the public IP needed for the requested lookup and
   user-initiated diagnostics or privacy checks; it stores data locally and
-  collects no browsing history.
+  collects no browsing history. A proposed replacement value is recorded in
+  `PROGRESS.md` and is not applied without maintainer approval.
+- Firefox for Android 142+ is declared. `contextMenus` and keyboard `commands`
+  are not available on Firefox for Android, so quick actions are skipped there.
+  Action badges may not be displayed on every Android build; badge updates are
+  best-effort. All other core pages use APIs available on Android.
 - HTTP latency is not an ICMP ping. The browser does not expose ICMP, and the
   four connectivity hostnames are used to test address families indirectly.
 - Speed results are approximate and include TCP/TLS, server and protocol
   overhead. They are not a guaranteed line rate, and endpoint availability can
   change the result.
-- Optional speed tests consume about 6,000,000 bytes per run when both are
-  selected. They are off by default and can be cancelled.
+- Optional speed tests consume up to about 41,000,000 bytes per run when both
+  are selected: the download test has a hard 40 MB cap and the upload test sends
+  1 MB. They are off by default and can be cancelled.
 - WebRTC exposure depends on browser policy, mDNS protection, STUN reachability
   and network firewalls. A missing public candidate does not prove that WebRTC
   is safe; it only means none was observed by this test.

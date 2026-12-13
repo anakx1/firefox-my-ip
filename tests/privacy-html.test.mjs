@@ -91,8 +91,8 @@ test("the build and manifest include the privacy page and optional DNS host", ()
   assert.match(build, /const ENTRIES = \[[^\]]*"privacy"/);
   assert.equal(manifest.version, "1.8.0");
   assert.ok(manifest.host_permissions.includes("https://api.ipapi.is/*"));
-  assert.ok(manifest.optional_permissions.includes("https://bash.ws/*"));
-  assert.ok(manifest.optional_permissions.includes("https://*.bash.ws/*"));
+  assert.ok(manifest.optional_host_permissions.includes("https://bash.ws/*"));
+  assert.ok(manifest.optional_host_permissions.includes("https://*.bash.ws/*"));
   assert.ok(manifest.optional_permissions.includes("notifications"));
-  assert.ok(manifest.optional_permissions.includes("https://dns.google/*"));
+  assert.ok(manifest.optional_host_permissions.includes("https://dns.google/*"));
 });

@@ -16,7 +16,11 @@ test("manifest declares the expected MV3 module background", () => {
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.background.type, "module");
   assert.deepEqual(manifest.background.scripts, ["background/background.js"]);
-  assert.equal(manifest.browser_specific_settings.gecko.strict_min_version, "112.0");
+  assert.equal(manifest.browser_specific_settings.gecko.strict_min_version, "140.0");
+  assert.equal(
+    manifest.browser_specific_settings.gecko_android.strict_min_version,
+    "142.0"
+  );
   assert.deepEqual(manifest.browser_specific_settings.gecko.data_collection_permissions.required, [
     "none"
   ]);
@@ -41,13 +45,16 @@ test("manifest requests the expected permissions", () => {
     "https://rdap.afrinic.net/*",
     "https://rdap.registro.br/*"
   ]);
-  assert.deepEqual(manifest.optional_permissions, [
+  assert.deepEqual(manifest.optional_permissions, ["notifications"]);
+  assert.deepEqual(manifest.optional_host_permissions, [
     "https://bash.ws/*",
     "https://*.bash.ws/*",
     "https://dns.google/*",
-    "https://*/*",
-    "notifications"
+    "https://*/*"
   ]);
+  for (const origin of manifest.optional_host_permissions) {
+    assert.equal(manifest.optional_permissions.includes(origin), false);
+  }
 });
 
 test("every file referenced by the manifest exists", () => {

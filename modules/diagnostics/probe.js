@@ -44,8 +44,8 @@ function errorInfo(status, message = ERROR_MESSAGES[status]) {
 
 /**
  * Creates an abort signal that follows a parent signal and also times out.
- * AbortSignal.any() is newer than the extension's Firefox 112 minimum, so the
- * linking is explicit.
+ * The linking is explicit so diagnostics remain testable with simple
+ * AbortController fakes and do not depend on AbortSignal.any().
  */
 export function createAbortScope(parentSignal, timeoutMs) {
   const controller = new AbortController();
