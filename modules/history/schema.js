@@ -7,6 +7,7 @@ import {
   HISTORY_MAX_CLOCK_SKEW_MS,
   HISTORY_SCHEMA_VERSION,
   MONITOR_MODES,
+  NOTIFICATION_EVENTS,
   REMOVAL_CONFIRMATIONS,
   RETENTION_LIMITS,
   createDefaultHistorySettings,
@@ -158,13 +159,38 @@ export function normalizeHistoryRecord(raw, now = Date.now()) {
   };
 }
 
+function normalizeQueuedNotification(raw, now) {
+  if (!isPlainObject(raw)) return null;
+
+  const validEvents = new Set(Object.values(NOTIFICATION_EVENTS));
+  const events = Array.isArray(raw.events)
+    ? [...new Set(raw.events.filter((event) => validEvents.has(event)))].slice(0, 4)
+    : [];
+  const lines = Array.isArray(raw.lines)
+    ? raw.lines.map((line) => cleanText(line, 300)).filter(Boolean).slice(0, 12)
+    : [];
+  const firstQueuedAt = normalizeTimestamp(raw.firstQueuedAt, now, { nullable: true });
+  const lastQueuedAt = normalizeTimestamp(raw.lastQueuedAt, now, { nullable: true });
+
+  if (events.length === 0 && lines.length === 0) return null;
+
+  return {
+    events,
+    lines,
+    lastRecordId: cleanText(raw.lastRecordId, 100),
+    firstQueuedAt,
+    lastQueuedAt
+  };
+}
+
 export function normalizeNotificationState(raw, now = Date.now()) {
   const defaults = createDefaultNotificationState();
   if (!isPlainObject(raw)) return defaults;
 
   return {
     lastSignature: cleanText(raw.lastSignature, 200),
-    lastNotifiedAt: normalizeTimestamp(raw.lastNotifiedAt, now, { nullable: true })
+    lastNotifiedAt: normalizeTimestamp(raw.lastNotifiedAt, now, { nullable: true }),
+    queued: normalizeQueuedNotification(raw.queued, now)
   };
 }
 

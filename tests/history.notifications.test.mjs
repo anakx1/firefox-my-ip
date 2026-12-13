@@ -7,6 +7,7 @@ import {
   selectNotificationEvents
 } from "../modules/history/notifications.js";
 import {
+  NOTIFICATION_ALARM_NAME,
   NOTIFICATION_COOLDOWN_MS,
   NOTIFICATION_EVENTS,
   createDefaultHistorySettings
@@ -51,8 +52,7 @@ function makeStore(initialState = {}) {
       return { history: { records: [], notificationState: { ...state } }, error: null };
     },
     async writeNotificationState(next) {
-      state.lastSignature = next.lastSignature;
-      state.lastNotifiedAt = next.lastNotifiedAt;
+      Object.assign(state, next);
       return { saved: true, error: null };
     }
   };
@@ -60,8 +60,12 @@ function makeStore(initialState = {}) {
 
 function makeApi({ granted = true, createError = null } = {}) {
   const created = [];
+  const alarms = new Map();
+  const alarmListeners = [];
   return {
     created,
+    alarms,
+    alarmListeners,
     api: {
       runtime: {
         getURL: (path) => `moz-extension://test/${path}`
@@ -74,6 +78,19 @@ function makeApi({ granted = true, createError = null } = {}) {
           if (createError) throw createError;
           created.push({ id, options });
           return id;
+        }
+      },
+      alarms: {
+        async create(name, options) {
+          alarms.set(name, { name, ...options });
+        },
+        async clear(name) {
+          return alarms.delete(name);
+        },
+        onAlarm: {
+          addListener(listener) {
+            alarmListeners.push(listener);
+          }
         }
       }
     }
@@ -261,8 +278,9 @@ test("the cooldown prevents notification spam across rapid changes", async () =>
     settings: settings()
   });
   assert.equal(cooled.sent, false);
-  assert.equal(cooled.reason, "cooldown");
+  assert.equal(cooled.reason, "queued");
   assert.equal(created.length, 1);
+  assert.match(store.state.queued.lines.join(" "), /203\.0\.113\.8 → 203\.0\.113\.9/);
 
   current += 10 * 60 * 1000;
   const later = await service.notify({
@@ -273,6 +291,69 @@ test("the cooldown prevents notification spam across rapid changes", async () =>
   });
   assert.equal(later.sent, true);
   assert.equal(created.length, 2);
+  assert.match(created[1].options.message, /203\.0\.113\.8 → 203\.0\.113\.9/);
+  assert.match(created[1].options.message, /203\.0\.113\.9 → 203\.0\.113\.10/);
+  assert.equal(store.state.queued, null);
+});
+
+test("changes during cooldown are flushed by one alarm summary", async () => {
+  const store = makeStore();
+  const { api, created, alarms, alarmListeners } = makeApi();
+  let current = START;
+  const service = createNotificationService({
+    api,
+    store,
+    now: () => current,
+    cooldownMs: 10 * 60 * 1000
+  });
+  service.install();
+  assert.equal(alarmListeners.length, 1);
+
+  await service.notify({
+    record: { ...previous, id: "hist-2", ipv4: "203.0.113.8" },
+    previous,
+    changes: changes({ ipv4: "changed" }),
+    settings: settings()
+  });
+  current += 5 * 60 * 1000;
+  const queued = await service.notify({
+    record: { ...previous, id: "hist-3", ipv4: "203.0.113.9" },
+    previous: { ...previous, id: "hist-2", ipv4: "203.0.113.8" },
+    changes: changes({ ipv4: "changed" }),
+    settings: settings()
+  });
+
+  assert.equal(queued.reason, "queued");
+  assert.equal(queued.alarmScheduled, true);
+  assert.deepEqual(alarms.get(NOTIFICATION_ALARM_NAME), {
+    name: NOTIFICATION_ALARM_NAME,
+    delayInMinutes: 5
+  });
+  assert.equal(created.length, 1);
+
+  current += 2 * 60 * 1000;
+  const queuedAgain = await service.notify({
+    record: { ...previous, id: "hist-4", ipv4: "203.0.113.10" },
+    previous: { ...previous, id: "hist-3", ipv4: "203.0.113.9" },
+    changes: changes({ ipv4: "changed" }),
+    settings: settings()
+  });
+  assert.equal(queuedAgain.reason, "queued");
+  assert.deepEqual(alarms.get(NOTIFICATION_ALARM_NAME), {
+    name: NOTIFICATION_ALARM_NAME,
+    delayInMinutes: 3
+  });
+
+  current += 3 * 60 * 1000;
+  const flushed = await service.flush();
+  assert.equal(flushed.sent, true);
+  assert.equal(flushed.queued, true);
+  assert.equal(created.length, 2);
+  assert.match(created[1].options.message, /203\.0\.113\.8 → 203\.0\.113\.9/);
+  assert.match(created[1].options.message, /203\.0\.113\.9 → 203\.0\.113\.10/);
+  assert.equal(store.state.queued, null);
+  assert.equal(store.state.lastSignature, "hist-4");
+  assert.equal(alarms.has(NOTIFICATION_ALARM_NAME), false);
 });
 
 test("denied permission and notification failures are reported without throwing", async () => {

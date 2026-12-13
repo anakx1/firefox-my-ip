@@ -29,6 +29,7 @@ export const RETENTION_LIMITS = Object.freeze({
 });
 
 export const NOTIFICATION_ID = "my-ip-history";
+export const NOTIFICATION_ALARM_NAME = "my-ip-notification";
 export const NOTIFICATION_COOLDOWN_MS = 10 * 60 * 1000;
 export const REMOVAL_CONFIRMATIONS = 2;
 
@@ -72,7 +73,8 @@ export function createDefaultHistorySettings() {
 export function createDefaultNotificationState() {
   return {
     lastSignature: null,
-    lastNotifiedAt: null
+    lastNotifiedAt: null,
+    queued: null
   };
 }
 

@@ -148,6 +148,7 @@ export function createHistoryService({
     }
     const monitor = await monitoring.sync(settingsRead.settings);
     await store.prune(settingsRead.settings.retention);
+    await notifications.flush();
     initialized = true;
     return { settings: settingsRead.settings, monitor };
   }
@@ -223,6 +224,7 @@ export function createHistoryService({
 
   function install() {
     monitoring.install();
+    notifications.install();
     api?.runtime?.onStartup?.addListener(() => {
       void init();
     });

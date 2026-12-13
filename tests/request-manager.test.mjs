@@ -61,7 +61,7 @@ test("force bypasses a fresh cache", async () => {
   assert.equal(output.result.ipv4, "198.51.100.7");
 });
 
-test("simultaneous calls share one lookup", async () => {
+test("simultaneous unforced calls share one lookup", async () => {
   const clock = createClock(NOW);
   let calls = 0;
   let resolveLookup;
@@ -74,7 +74,7 @@ test("simultaneous calls share one lookup", async () => {
 
   const { manager } = setup({ lookup, clock });
   const first = manager.getResult();
-  const second = manager.getResult({ force: true });
+  const second = manager.getResult();
 
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(calls, 1);
@@ -87,6 +87,45 @@ test("simultaneous calls share one lookup", async () => {
   assert.equal(calls, 1);
   assert.strictEqual(a, b);
   assert.equal(a.result.ipv4, "203.0.113.7");
+});
+
+test("a forced request waits for an unforced request, then refreshes and shares", async () => {
+  const clock = createClock(NOW);
+  let lookupCalls = 0;
+  const intelligenceCalls = [];
+  const intelligence = {
+    async getIntelligence(options) {
+      intelligenceCalls.push({ ...options });
+      return { status: "ok", ip: options.ip, family: options.family };
+    }
+  };
+  const lookup = async ({ now }) => {
+    lookupCalls += 1;
+    return makeAttempt({ ipv4: "198.51.100.7", startedAt: now(), completedAt: now() });
+  };
+
+  const { manager } = setup({
+    initial: cachedSuccess(clock, "203.0.113.7"),
+    lookup,
+    intelligence,
+    clock
+  });
+
+  const unforced = manager.getResult();
+  const forcedOne = manager.getResult({ force: true });
+  const forcedTwo = manager.getResult({ force: true });
+  const [first, second, third] = await Promise.all([unforced, forcedOne, forcedTwo]);
+
+  assert.equal(lookupCalls, 1);
+  assert.equal(first.meta.cached, true);
+  assert.equal(first.result.ipv4, "203.0.113.7");
+  assert.equal(second.meta.cached, false);
+  assert.equal(second.result.ipv4, "198.51.100.7");
+  assert.strictEqual(second, third);
+  assert.deepEqual(intelligenceCalls, [
+    { ip: "203.0.113.7", family: "ipv4", force: false },
+    { ip: "198.51.100.7", family: "ipv4", force: true }
+  ]);
 });
 
 test("an expired cache triggers a lookup", async () => {
@@ -385,7 +424,7 @@ test("simultaneous address-only requests share one lookup", async () => {
 
   const { manager } = setup({ lookup, intelligence, clock });
   const first = manager.getResult({ includeIntelligence: false });
-  const second = manager.getResult({ includeIntelligence: false, force: true });
+  const second = manager.getResult({ includeIntelligence: false });
 
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(calls, 1);
@@ -397,6 +436,41 @@ test("simultaneous address-only requests share one lookup", async () => {
   assert.equal(calls, 1);
   assert.equal(a.result.ipv4, "203.0.113.7");
   assert.equal(b.result.ipv4, "203.0.113.7");
+  assert.equal(intelligenceCalls, 0);
+});
+
+test("forced address-only requests wait and share one fresh lookup", async () => {
+  const clock = createClock(NOW);
+  let calls = 0;
+  const lookup = async ({ now }) => {
+    calls += 1;
+    return makeAttempt({ ipv4: "198.51.100.7", startedAt: now(), completedAt: now() });
+  };
+  let intelligenceCalls = 0;
+  const intelligence = {
+    async getIntelligence() {
+      intelligenceCalls += 1;
+      return { status: "ok" };
+    }
+  };
+
+  const { manager } = setup({
+    initial: cachedSuccess(clock, "203.0.113.7"),
+    lookup,
+    intelligence,
+    clock
+  });
+  const unforced = manager.getResult({ includeIntelligence: false });
+  const forcedOne = manager.getResult({ includeIntelligence: false, force: true });
+  const forcedTwo = manager.getResult({ includeIntelligence: false, force: true });
+  const [first, second, third] = await Promise.all([unforced, forcedOne, forcedTwo]);
+
+  assert.equal(calls, 1);
+  assert.equal(first.meta.cached, true);
+  assert.equal(first.result.ipv4, "203.0.113.7");
+  assert.equal(second.meta.cached, false);
+  assert.equal(second.result.ipv4, "198.51.100.7");
+  assert.strictEqual(second, third);
   assert.equal(intelligenceCalls, 0);
 });
 

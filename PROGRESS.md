@@ -24,7 +24,12 @@ Status: complete.
 
 ## Phase 2: Refresh and notifications
 
-Status: pending.
+Status: complete.
+
+- A forced refresh now waits for any unforced request, then starts one fresh forced address + intelligence lookup. Multiple forced callers share that request, and address-only forced callers behave the same way.
+- Notification cooldown changes are persisted in `ipHistory` notification state and merged with deduplication. A `my-ip-notification` alarm sends one summary after the cooldown; a missed alarm is folded into the next eligible notification or flushed during initialization.
+- Added tests for forced address/intelligence refreshes, queued cooldown summaries, alarm scheduling/flush, and persisted queued state.
+- Verification: 455 tests passed; `web-ext lint` reported 0 errors and the same 2 Phase 4 version warnings.
 
 ## Phase 3: Efficiency
 
@@ -54,3 +59,4 @@ Nothing yet.
 
 - Phase 0: `npm test` 446/446 passed. `npx web-ext lint` 0 errors, 2 warnings.
 - Phase 1: `npm test` 451/451 passed. `npx web-ext lint` 0 errors, 2 warnings.
+- Phase 2: `npm test` 455/455 passed. `npx web-ext lint` 0 errors, 2 warnings.

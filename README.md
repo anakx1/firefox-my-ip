@@ -80,8 +80,9 @@ endpoint checks.
   in-memory timer.
 - Optional notifications cover IP changes, IPv4 becoming unavailable, IPv6
   becoming available, and ISP changes. They are off by default, requested only
-  when enabled, combined per observation, deduplicated, and rate-limited to
-  avoid notification spam.
+  when enabled, combined per observation, deduplicated, and rate-limited. Changes
+  during the 10-minute cooldown are persisted and delivered as one summary by an
+  alarm after the cooldown.
 - **Refresh** bypasses the address and intelligence result caches. Provider
   rate-limit cooldowns are still respected.
 - Address results are cached for **60 seconds** and failures retry after
@@ -385,6 +386,8 @@ network request is made just to create a record.
 - **Notifications:** opt-in and permission-gated. One observation produces at
   most one notification containing all applicable events. Initial observations
   are silent; a stored record signature and 10-minute cooldown suppress repeats.
+  Changes observed during the cooldown are queued in `ipHistory`, merged, and
+  delivered once by the `my-ip-notification` alarm when the cooldown ends.
 - **Retention:** default 500 records / 90 days. The store prunes by age and count
   on append, settings changes and initialization. Two thousand records is the
   hard safety cap. Manual delete and clear are separate from settings.
@@ -562,7 +565,7 @@ Rules:
 | `lastDiagnosticsSummary` | privacy-safe summary of the last diagnostics run |
 | `lastPrivacySummary` | privacy-safe summary of the last privacy run |
 | `privacyBaseline` | explicit saved IPv4/IPv6 privacy baseline |
-| `ipHistory` | local history records + notification dedupe/cooldown state |
+| `ipHistory` | local history records + notification dedupe/cooldown/queued-summary state |
 | `historySettings` | monitoring, notifications and retention preferences |
 
 General preference record:
@@ -801,8 +804,9 @@ These need a real browser and are not run in Termux:
     is reconciled. In manual mode confirm the alarm is removed.
 34. In **Settings**, enable notifications, grant the optional permission, and
     trigger an IP or ISP change. Confirm one combined notification appears.
-    Repeat quickly and confirm the cooldown suppresses spam; disable
-    notifications and confirm no further alerts.
+    Trigger another change during the cooldown and confirm it is queued, then
+    delivered as one summary after the cooldown; disable notifications and
+    confirm no further alerts.
 35. In **Settings**, set a low record cap and short retention, then confirm old
     records are pruned without breaking the History page. Delete selected
     records and clear all history from History; confirm Settings and monitoring
@@ -938,10 +942,11 @@ allow `alarms` to be optional, so it is a required permission.
   invalid records and records excluded by current retention settings are
   skipped, and existing history is never overwritten.
 - Notifications are best-effort and permission-dependent. A 10-minute cooldown
-  and per-record signature suppress repeated alerts; this may also suppress a
-  genuinely rapid sequence of changes. Notification text can include IP and ISP
-  details, which may be visible on the operating system lock screen; disable
-  notifications when that exposure is unacceptable.
+  and per-record signature suppress repeated alerts; changes during the cooldown
+  are persisted and sent as one alarm-driven summary afterward. If alarms are
+  unavailable, the summary is sent on the next eligible notification. Notification
+  text can include IP and ISP details, which may be visible on the operating
+  system lock screen; disable notifications when that exposure is unacceptable.
 - Subnet and CIDR breakdown are IPv4-only. IPv6 is supported by the validator,
   reverse DNS and lookup tools but not by IPv4 subnet arithmetic.
 - DNS results come from Cloudflare DoH and are not a system resolver query. They

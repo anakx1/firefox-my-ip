@@ -61,7 +61,8 @@ export function pruneHistory(history, retention, now = Date.now()) {
     records,
     notificationState: history?.notificationState ?? {
       lastSignature: null,
-      lastNotifiedAt: null
+      lastNotifiedAt: null,
+      queued: null
     },
     pendingRemovals: normalizePendingRemovals(history?.pendingRemovals),
     updatedAt: now

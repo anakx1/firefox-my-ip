@@ -50,6 +50,8 @@ export function createRequestManager({
 
   let addressInFlight = null;
   let fullInFlight = null;
+  let forcedAddressWait = null;
+  let forcedFullWait = null;
   let generation = 0;
 
   async function resolveIntelligence(result, { force }) {
@@ -86,8 +88,89 @@ export function createRequestManager({
       if (addressInFlight && addressInFlight.id === id) addressInFlight = null;
     });
 
-    addressInFlight = { id, promise };
+    addressInFlight = { id, promise, force: force === true };
     return promise;
+  }
+
+  function startFullRequest({ force }) {
+    if (fullInFlight) return fullInFlight.promise;
+
+    const id = generateId();
+    const addressPromise = startAddressRequest({ force });
+    const promise = addressPromise
+      .then(async (output) => ({
+        result: {
+          ...output.result,
+          intelligence: await resolveIntelligence(output.result, { force })
+        },
+        meta: output.meta
+      }))
+      .finally(() => {
+        if (fullInFlight && fullInFlight.id === id) fullInFlight = null;
+      });
+
+    fullInFlight = { id, promise, force: force === true };
+    return promise;
+  }
+
+  /**
+   * A forced request must not join an unforced request because the unforced
+   * request may legitimately return cached data. Wait for the current request,
+   * then start one fresh forced request shared by every forced caller. The
+   * wait slot is cleared before the fresh request starts, so later callers
+   * join that request instead of queueing another refresh.
+   */
+  function forceFullAfterCurrent() {
+    if (forcedFullWait) return forcedFullWait;
+
+    const current = fullInFlight?.promise ?? addressInFlight?.promise;
+    forcedFullWait = current
+      .catch(() => {})
+      .then(() => {
+        forcedFullWait = null;
+        return getFull(true);
+      });
+    return forcedFullWait;
+  }
+
+  function forceAddressAfterCurrent() {
+    if (forcedAddressWait) return forcedAddressWait;
+
+    const current = addressInFlight.promise;
+    forcedAddressWait = current
+      .catch(() => {})
+      .then(() => {
+        forcedAddressWait = null;
+        return getAddressOnly(true);
+      });
+    return forcedAddressWait;
+  }
+
+  function getFull(force) {
+    if (!force) {
+      if (fullInFlight) return fullInFlight.promise;
+      return startFullRequest({ force: false });
+    }
+
+    if (fullInFlight) {
+      if (fullInFlight.force) return fullInFlight.promise;
+      return forceFullAfterCurrent();
+    }
+    if (addressInFlight && !addressInFlight.force) return forceFullAfterCurrent();
+    return startFullRequest({ force: true });
+  }
+
+  function getAddressOnly(force) {
+    if (!force) {
+      if (addressInFlight) return addressInFlight.promise.then(addressOnly);
+      return startAddressRequest({ force: false }).then(addressOnly);
+    }
+
+    if (addressInFlight) {
+      if (addressInFlight.force) return addressInFlight.promise.then(addressOnly);
+      return forceAddressAfterCurrent();
+    }
+    return startAddressRequest({ force: true }).then(addressOnly);
   }
 
   /**
@@ -99,32 +182,7 @@ export function createRequestManager({
    * can add intelligence without repeating the address lookup.
    */
   function getResult({ force = false, includeIntelligence = true } = {}) {
-    const wantIntelligence = includeIntelligence !== false;
-    const forced = force === true;
-
-    if (wantIntelligence) {
-      if (fullInFlight) return fullInFlight.promise;
-
-      const id = generateId();
-      const addressPromise = startAddressRequest({ force: forced });
-      const promise = addressPromise
-        .then(async (output) => ({
-          result: {
-            ...output.result,
-            intelligence: await resolveIntelligence(output.result, { force: forced })
-          },
-          meta: output.meta
-        }))
-        .finally(() => {
-          if (fullInFlight && fullInFlight.id === id) fullInFlight = null;
-        });
-
-      fullInFlight = { id, promise };
-      return promise;
-    }
-
-    if (addressInFlight) return addressInFlight.promise.then(addressOnly);
-    return startAddressRequest({ force: forced }).then(addressOnly);
+    return includeIntelligence !== false ? getFull(force === true) : getAddressOnly(force === true);
   }
 
   async function executeAddress({ force, id, generation: requestGeneration }) {

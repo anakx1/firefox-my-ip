@@ -231,7 +231,7 @@ test("settings changes are persisted and schedule the real monitoring alarm", as
     periodInMinutes: 15,
     delayInMinutes: 15
   });
-  assert.equal(fakeApi.alarmListeners.length, 1);
+  assert.equal(fakeApi.alarmListeners.length, 2);
   assert.equal((await service.getSettings()).settings.monitoring, "15");
 });
 

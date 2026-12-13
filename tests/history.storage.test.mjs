@@ -56,6 +56,36 @@ test("history persists across a new store instance using the same storage area",
   assert.equal(read.history.records[0].isp, "Example ISP");
 });
 
+test("queued notification summaries persist with history state", async () => {
+  const area = createFakeArea();
+  const store = makeStore(area);
+  const written = await store.writeNotificationState({
+    lastSignature: "hist-1",
+    lastNotifiedAt: START,
+    queued: {
+      events: ["ip_changed"],
+      lines: ["IPv4 changed: 203.0.113.7 → 203.0.113.8"],
+      lastRecordId: "hist-2",
+      firstQueuedAt: START + 1_000,
+      lastQueuedAt: START + 2_000
+    }
+  });
+
+  assert.equal(written.error, null);
+  const read = await store.readHistory();
+  assert.deepEqual(read.history.notificationState, {
+    lastSignature: "hist-1",
+    lastNotifiedAt: START,
+    queued: {
+      events: ["ip_changed"],
+      lines: ["IPv4 changed: 203.0.113.7 → 203.0.113.8"],
+      lastRecordId: "hist-2",
+      firstQueuedAt: START + 1_000,
+      lastQueuedAt: START + 2_000
+    }
+  });
+});
+
 test("settings are validated, clamped and persisted", async () => {
   const area = createFakeArea();
   const store = makeStore(area);
