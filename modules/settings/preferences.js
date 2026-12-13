@@ -5,6 +5,10 @@ import {
   normalizeWatchdogSettings
 } from "../watchdog/check.js";
 import { normalizeNetworkLabels } from "../labels/schema.js";
+import {
+  createDefaultWebhookSettings,
+  normalizeWebhookSettings
+} from "../webhook/webhook.js";
 
 /**
  * Versioned, local-only presentation and provider preferences.
@@ -75,6 +79,7 @@ export function createDefaultPreferences() {
     intelligenceProvider: "auto",
     dnsProvider: "cloudflare",
     networkLabels: [],
+    webhook: createDefaultWebhookSettings(),
     watchdog: createDefaultWatchdogSettings(),
     updatedAt: null
   };
@@ -120,6 +125,7 @@ export function normalizePreferences(raw) {
     ),
     dnsProvider: oneOf(raw.dnsProvider, DNS_PROVIDER_IDS, defaults.dnsProvider),
     networkLabels: normalizeNetworkLabels(raw.networkLabels),
+    webhook: normalizeWebhookSettings(raw.webhook),
     watchdog: normalizeWatchdogSettings(raw.watchdog),
     updatedAt: Number.isFinite(Number(raw.updatedAt)) && Number(raw.updatedAt) > 0
       ? Number(raw.updatedAt)
@@ -145,6 +151,10 @@ export function mergePreferences(current, patch, now = Date.now()) {
     networkLabels: Array.isArray(input.networkLabels)
       ? input.networkLabels
       : base.networkLabels,
+    webhook: {
+      ...base.webhook,
+      ...(isPlainObject(input.webhook) ? input.webhook : {})
+    },
     watchdog: {
       ...base.watchdog,
       ...(isPlainObject(input.watchdog) ? input.watchdog : {})

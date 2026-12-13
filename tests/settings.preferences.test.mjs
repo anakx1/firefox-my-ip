@@ -34,6 +34,7 @@ test("default preferences are complete, privacy-safe and stable", () => {
     intelligenceProvider: "auto",
     dnsProvider: "cloudflare",
     networkLabels: [],
+    webhook: { enabled: false, url: "", token: "" },
     watchdog: { enabled: false, expectedCountry: "", expectedAsn: "" },
     updatedAt: null
   });
@@ -97,6 +98,37 @@ test("network labels are normalized and merged with general preferences", () => 
     NOW
   );
   assert.deepEqual(replaced.networkLabels.map((label) => label.name), ["Office"]);
+});
+
+test("webhook preferences preserve endpoint intent but the delivery gate stays closed", () => {
+  const normalized = normalizePreferences({
+    webhook: {
+      enabled: true,
+      url: "https://hooks.example.test/my-ip?token=abc",
+      token: "shh"
+    }
+  });
+  assert.deepEqual(normalized.webhook, {
+    enabled: true,
+    url: "https://hooks.example.test/my-ip?token=abc",
+    token: "shh"
+  });
+
+  const invalid = normalizePreferences({
+    webhook: { enabled: true, url: "http://hooks.example.test/x", token: "x" }
+  });
+  assert.deepEqual(invalid.webhook, { enabled: false, url: "", token: "x" });
+
+  const replaced = mergePreferences(
+    { webhook: { enabled: true, url: "https://one.example/hook", token: "one" } },
+    { webhook: { url: "https://two.example/hook" } },
+    NOW
+  );
+  assert.deepEqual(replaced.webhook, {
+    enabled: true,
+    url: "https://two.example/hook",
+    token: "one"
+  });
 });
 
 test("watchdog settings normalize country and ASN values", () => {

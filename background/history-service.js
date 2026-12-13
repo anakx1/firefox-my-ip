@@ -20,7 +20,8 @@ export function createHistoryService({
   api = globalThis.browser ?? globalThis.chrome,
   now = Date.now,
   onError = () => {},
-  generateId
+  generateId,
+  onIpChange = null
 } = {}) {
   if (!area || typeof area.get !== "function" || typeof area.set !== "function") {
     throw new TypeError("createHistoryService requires a storage area");
@@ -60,6 +61,22 @@ export function createHistoryService({
             initial: false,
             settings: settingsRead.settings
           });
+
+      if (typeof onIpChange === "function") {
+        try {
+          outcome.webhook = await onIpChange({
+            record: outcome.record,
+            previous: outcome.previous,
+            changes: outcome.comparison?.changes
+          });
+        } catch (error) {
+          onError(error);
+          outcome.webhook = {
+            sent: false,
+            reason: "delivery_error"
+          };
+        }
+      }
     }
     return outcome;
   }

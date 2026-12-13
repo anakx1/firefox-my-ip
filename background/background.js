@@ -2,8 +2,10 @@
 
 import { createHistoryService } from "./history-service.js";
 import { createMessageHandler } from "./message-handler.js";
+import { createQuickActions } from "./quick-actions.js";
 import { createRequestManager } from "./request-manager.js";
 import { createWatchdogService } from "./watchdog-service.js";
+import { createWebhookService } from "./webhook-service.js";
 import { createIntelligenceEngine } from "../modules/intelligence/engine.js";
 import { createDefaultProviders } from "../modules/intelligence/providers/index.js";
 import { lookupAddresses } from "../modules/ip/lookup.js";
@@ -50,6 +52,11 @@ const watchdog = createWatchdogService({
   api,
   onError: (error) => console.warn("My IP: watchdog error", error)
 });
+const webhook = createWebhookService({
+  area: api.storage.local,
+  api,
+  onError: () => console.warn("My IP: webhook delivery failed")
+});
 
 const historyService = createHistoryService({
   area: api.storage.local,
@@ -58,9 +65,18 @@ const historyService = createHistoryService({
     return watchdog.observe(output, options);
   },
   api,
-  onError: onStorageError
+  onError: onStorageError,
+  onIpChange: (event) => webhook.onIpChange(event)
 });
 historyService.install();
+
+const quickActions = createQuickActions({
+  api,
+  area: api.storage.local,
+  getResult: historyService.getResult,
+  onError: (error) => console.warn("My IP: quick action failed", error)
+});
+quickActions.install();
 void historyService.init().catch((error) => {
   console.warn("My IP: history initialization failed", error);
 });
@@ -69,6 +85,7 @@ api.runtime.onMessage.addListener(
   createMessageHandler({
     getResult: historyService.getResult,
     history: historyService,
+    webhook,
     runtimeId: api.runtime.id,
     logger: (error) => console.error("My IP: message handling failed", error)
   })

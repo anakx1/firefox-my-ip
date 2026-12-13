@@ -27,7 +27,7 @@ test("manifest declares the expected MV3 module background", () => {
 });
 
 test("manifest requests the expected permissions", () => {
-  assert.deepEqual(manifest.permissions, ["storage", "alarms"]);
+  assert.deepEqual(manifest.permissions, ["storage", "alarms", "contextMenus", "clipboardWrite"]);
   assert.deepEqual(manifest.host_permissions, [
     "https://api.ipify.org/*",
     "https://api64.ipify.org/*",
@@ -55,6 +55,15 @@ test("manifest requests the expected permissions", () => {
   for (const origin of manifest.optional_host_permissions) {
     assert.equal(manifest.optional_permissions.includes(origin), false);
   }
+});
+
+test("manifest declares the quick-action command", () => {
+  assert.deepEqual(manifest.commands, {
+    "copy-current-ip": {
+      suggested_key: { default: "Alt+Shift+C" },
+      description: "Copy the current public IP address"
+    }
+  });
 });
 
 test("every file referenced by the manifest exists", () => {

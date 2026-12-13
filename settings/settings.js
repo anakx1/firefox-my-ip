@@ -22,6 +22,13 @@ import {
   MAX_NETWORK_LABELS,
   normalizeNetworkLabel
 } from "../modules/labels/schema.js";
+import {
+  WEBHOOK_SENDING_APPROVED,
+  buildWebhookPreview,
+  normalizeWebhookSettings,
+  normalizeWebhookUrl,
+  webhookOriginPattern
+} from "../modules/webhook/webhook.js";
 import { createDefaultHistorySettings, HISTORY_KEY, HISTORY_SETTINGS_KEY } from "../modules/history/constants.js";
 import { CACHE_KEY, LEGACY_CACHE_KEY } from "../modules/storage/cache.js";
 import { COOLDOWNS_KEY, INTELLIGENCE_KEY } from "../modules/storage/intelligence.js";
@@ -55,6 +62,15 @@ const els = {
   addLabel: el("add-label"),
   labelStatus: el("label-status"),
   networkLabelList: el("network-label-list"),
+  webhookState: el("webhook-state"),
+  webhookEnabled: el("webhook-enabled"),
+  webhookUrl: el("webhook-url"),
+  webhookToken: el("webhook-token"),
+  webhookPreviewButton: el("webhook-preview-button"),
+  webhookTest: el("webhook-test"),
+  webhookStatus: el("webhook-status"),
+  webhookPreview: el("webhook-preview"),
+  webhookNote: el("webhook-note"),
   watchdogEnabled: el("watchdog-enabled"),
   watchdogCountry: el("watchdog-country"),
   watchdogAsn: el("watchdog-asn"),
@@ -119,6 +135,43 @@ function setWatchdogStatus(text, state = "idle") {
 function setLabelStatus(text, state = "idle") {
   els.labelStatus.textContent = text;
   els.labelStatus.dataset.state = state;
+}
+
+function setWebhookStatus(text, state = "idle") {
+  els.webhookStatus.textContent = text;
+  els.webhookStatus.dataset.state = state;
+}
+
+function renderWebhook() {
+  const webhook = normalizeWebhookSettings(preferences.webhook);
+  els.webhookEnabled.checked = WEBHOOK_SENDING_APPROVED && webhook.enabled;
+  els.webhookUrl.value = webhook.url;
+  els.webhookToken.value = webhook.token;
+  els.webhookEnabled.disabled = !WEBHOOK_SENDING_APPROVED;
+  els.webhookTest.disabled = !WEBHOOK_SENDING_APPROVED || !webhook.enabled || !webhook.url;
+
+  if (!WEBHOOK_SENDING_APPROVED) {
+    els.webhookState.textContent = "Approval required";
+    els.webhookState.dataset.state = "warning";
+    els.webhookNote.textContent =
+      "Delivery is disabled until the data-collection permission change is approved. The endpoint URL and token stay in local settings; they are never included in history exports or logs. Requests use HTTPS only and are sent only after a confirmed IP change.";
+    setWebhookStatus("Saving an endpoint does not enable delivery.", "warning");
+    return;
+  }
+
+  if (webhook.enabled && webhook.url) {
+    els.webhookState.textContent = "Enabled";
+    els.webhookState.dataset.state = "ok";
+    setWebhookStatus("Enabled. A POST is attempted after each confirmed IP change.", "ok");
+  } else if (webhook.url) {
+    els.webhookState.textContent = "Configured, off";
+    els.webhookState.dataset.state = "idle";
+    setWebhookStatus("Endpoint saved. Enable the webhook to send changes.", "idle");
+  } else {
+    els.webhookState.textContent = "Off";
+    els.webhookState.dataset.state = "idle";
+    setWebhookStatus("Enter an HTTPS endpoint to configure a webhook.", "idle");
+  }
 }
 
 function makeLabelId() {
@@ -241,6 +294,7 @@ function renderPreferences(next) {
   els.intelligenceProvider.value = preferences.intelligenceProvider;
   els.dnsProvider.value = preferences.dnsProvider;
   renderNetworkLabels();
+  renderWebhook();
   els.watchdogEnabled.checked = preferences.watchdog.enabled;
   els.watchdogCountry.value = preferences.watchdog.expectedCountry;
   els.watchdogAsn.value = preferences.watchdog.expectedAsn;
@@ -271,6 +325,11 @@ function formPreferences() {
     intelligenceProvider: els.intelligenceProvider.value,
     dnsProvider: els.dnsProvider.value,
     networkLabels: preferences.networkLabels,
+    webhook: {
+      enabled: els.webhookEnabled.checked,
+      url: els.webhookUrl.value,
+      token: els.webhookToken.value
+    },
     watchdog: {
       enabled: els.watchdogEnabled.checked,
       expectedCountry: els.watchdogCountry.value,
@@ -357,6 +416,7 @@ function queueGeneralSave() {
       }
       preferences = result.preferences;
       renderNetworkLabels();
+      renderWebhook();
       renderWatchdogStatus();
       applyStoredAppearance(preferences);
       mirrorAppearance(preferences);
@@ -590,7 +650,7 @@ async function clearAllData() {
   const confirmed = await showConfirm({
     title: "Clear all local extension data?",
     message:
-      "This removes history, network labels, cached addresses, intelligence, dashboard summaries, the privacy baseline, the watchdog notification state and all settings. It cannot be undone.",
+      "This removes history, network labels, the webhook URL and token, cached addresses, intelligence, dashboard summaries, the privacy baseline, the watchdog notification state and all settings. It cannot be undone.",
     confirmLabel: "Clear all data",
     danger: true
   });
@@ -635,7 +695,7 @@ async function resetAllSettings() {
   const confirmed = await showConfirm({
     title: "Reset all settings?",
     message:
-      "Theme, display, copy, provider, network labels, watchdog, monitoring, notification and retention settings return to defaults. IP history and the privacy baseline are preserved.",
+      "Theme, display, copy, provider, network labels, webhook configuration, watchdog, monitoring, notification and retention settings return to defaults. IP history and the privacy baseline are preserved.",
     confirmLabel: "Reset settings",
     danger: true
   });
@@ -697,6 +757,118 @@ function commitWatchdogAsn() {
   void queueGeneralSave();
 }
 
+function commitWebhookUrl() {
+  const raw = els.webhookUrl.value.trim();
+  if (raw === "") {
+    els.webhookUrl.value = "";
+    void queueGeneralSave();
+    setWebhookStatus("No endpoint configured.", "idle");
+    return;
+  }
+  const normalized = normalizeWebhookUrl(raw);
+  if (!normalized) {
+    els.webhookUrl.value = preferences.webhook.url;
+    setWebhookStatus("The webhook endpoint must be a plain HTTPS URL without embedded credentials.", "error");
+    return;
+  }
+  if (
+    WEBHOOK_SENDING_APPROVED &&
+    els.webhookEnabled.checked &&
+    normalized !== preferences.webhook.url
+  ) {
+    els.webhookEnabled.checked = false;
+    setWebhookStatus(
+      "Endpoint changed. Enable the webhook again to request the new host permission.",
+      "warning"
+    );
+  } else {
+    setWebhookStatus("Endpoint saved locally. Delivery remains disabled until approval.", "warning");
+  }
+  els.webhookUrl.value = normalized;
+  void queueGeneralSave();
+}
+
+function commitWebhookToken() {
+  els.webhookToken.value = els.webhookToken.value.trim();
+  void queueGeneralSave();
+  setWebhookStatus("Token saved locally. It is never included in exports or logs.", "ok");
+}
+
+async function toggleWebhook() {
+  if (!WEBHOOK_SENDING_APPROVED) {
+    els.webhookEnabled.checked = false;
+    setWebhookStatus("Webhook delivery is disabled until the data-collection permission change is approved.", "warning");
+    return;
+  }
+
+  const url = normalizeWebhookUrl(els.webhookUrl.value);
+  if (els.webhookEnabled.checked) {
+    if (!url) {
+      els.webhookEnabled.checked = false;
+      setWebhookStatus("Enter a valid HTTPS endpoint before enabling the webhook.", "error");
+      return;
+    }
+    const origin = webhookOriginPattern(url);
+    if (!origin) {
+      els.webhookEnabled.checked = false;
+      setWebhookStatus("The webhook endpoint host could not be used for a permission request.", "error");
+      return;
+    }
+    if (api?.permissions?.request) {
+      try {
+        const granted = Boolean(await api.permissions.request({ origins: [origin] }));
+        if (!granted) {
+          els.webhookEnabled.checked = false;
+          setWebhookStatus("Permission for that webhook host was not granted; delivery remains off.", "warning");
+          await queueGeneralSave();
+          return;
+        }
+      } catch {
+        els.webhookEnabled.checked = false;
+        setWebhookStatus("The webhook host permission could not be requested; delivery remains off.", "error");
+        await queueGeneralSave();
+        return;
+      }
+    }
+  }
+
+  await queueGeneralSave();
+  renderWebhook();
+}
+
+function previewWebhookPayload() {
+  const preview = buildWebhookPreview(Date.now());
+  els.webhookPreview.textContent = JSON.stringify(preview, null, 2);
+  els.webhookPreview.hidden = false;
+  setWebhookStatus("Preview only. No request was sent and the endpoint/token are not in the payload.", "ok");
+}
+
+async function testWebhook() {
+  if (!WEBHOOK_SENDING_APPROVED) {
+    setWebhookStatus("Webhook delivery is disabled until the data-collection permission change is approved.", "warning");
+    return;
+  }
+  els.webhookTest.disabled = true;
+  setWebhookStatus("Sending test webhook…", "loading");
+  try {
+    const { data } = await send("webhook:test");
+    if (data.sent) {
+      setWebhookStatus(`Test delivered (HTTP ${data.status ?? "ok"}, ${data.attempts} attempt${data.attempts === 1 ? "" : "s"}).`, "ok");
+    } else {
+      setWebhookStatus(`Test was not delivered (${data.reason ?? "failed"}).`, "warning");
+    }
+  } catch (error) {
+    setWebhookStatus(
+      error instanceof Error ? error.message : "The test webhook could not be delivered.",
+      "error"
+    );
+  } finally {
+    const webhook = normalizeWebhookSettings(preferences.webhook);
+    els.webhookTest.disabled =
+      !WEBHOOK_SENDING_APPROVED || !webhook.enabled || !webhook.url;
+  }
+}
+
 els.addLabel.addEventListener("click", addNetworkLabel);
 els.labelType.addEventListener("change", () => {
   const prefix = els.labelType.value === "prefix";
@@ -722,6 +894,12 @@ els.watchdogEnabled.addEventListener("change", async () => {
 
 els.watchdogCountry.addEventListener("change", commitWatchdogCountry);
 els.watchdogAsn.addEventListener("change", commitWatchdogAsn);
+
+els.webhookEnabled.addEventListener("change", () => void toggleWebhook());
+els.webhookUrl.addEventListener("change", commitWebhookUrl);
+els.webhookToken.addEventListener("change", commitWebhookToken);
+els.webhookPreviewButton.addEventListener("click", previewWebhookPayload);
+els.webhookTest.addEventListener("click", () => void testWebhook());
 
 for (const input of [els.theme, els.density, els.refreshInterval, els.preferredIp, els.copyButtons, els.copyFormat, ...sectionInputs]) {
   input.addEventListener("change", () => {

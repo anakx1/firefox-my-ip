@@ -78,11 +78,22 @@ Status: complete.
 
 ## Phase 7: Quick actions and webhook
 
-Status: pending.
+Status: complete, with webhook delivery intentionally inoperable pending approval.
+
+- Added a `contextMenus` quick action for links and selected text. A selected IP opens the IP lookup tool, a hostname or URL opens DNS, and unknown text is placed in the lookup field without being submitted. The Network Tools page reads `tool` and `value` query parameters, selects the matching tab, fills (and focuses) the field, and shows that nothing was sent until the user presses the tool action.
+- Added the `copy-current-ip` command with suggested key `Alt+Shift+C`. It copies the preferred current address through `navigator.clipboard.writeText` and adds the `clipboardWrite` permission. Clipboard failure is non-fatal.
+- All context-menu and command setup is feature-detected. Firefox Android, where `contextMenus` and `commands` are unavailable, installs the rest of the extension normally and never calls the unsupported APIs.
+- Added webhook preferences: HTTPS-only endpoint, optional bearer token, enabled intent, and a Settings section with URL/token fields, payload preview, test button and approval notice. URL credentials are rejected; the test button does not bypass the gate.
+- Webhook delivery is gated by `WEBHOOK_SENDING_APPROVED = false`. While closed, configuration can be stored locally but no send path, including the test button, can run.
+- When enabled after approval, delivery runs only after a recorded, confirmed IPv4/IPv6 change. It checks the single-host optional permission, uses a 5-second timeout, and makes at most three attempts, retrying only network failures, 408, 425, 429 and 5xx. Initial records and provider-only changes are skipped.
+- Payload schema version 1 contains the observed time, previous/current address snapshots, per-family changes and a bounded summary. The URL and token are never in the payload, history exports, preview or return values; delivery errors log only a generic message.
+- Added `contextMenus` and `clipboardWrite` to required permissions, the `copy-current-ip` command to the manifest, and documentation/manual checks. `data_collection_permissions` remains `["none"]`.
+- Verification: 505 tests passed; `web-ext lint` reported 0 errors and 0 warnings.
 
 ## Approval queue
 
-Nothing yet.
+- Proposed `data_collection_permissions` change remains unapplied: `required: ["locationInfo", "personallyIdentifyingInfo"]`, with `["locationInfo"]` as the minimum if Mozilla does not classify an IP address as identifying data. This blocks webhook delivery, which is already implemented but gated off. Phase 7 permissions (`contextMenus`, `clipboardWrite`, the keyboard command and optional single-host webhook access) were pre-approved by the user.
+- Manual Firefox checks still need a real desktop browser, an Android build, and (after approval) a disposable HTTPS webhook receiver. These are listed in `README.md`; no live webhook request was made in Termux.
 
 ## Verification log
 
@@ -93,3 +104,4 @@ Nothing yet.
 - Phase 4: `npm test` 460/460 passed. `npx web-ext lint` 0 errors, 0 warnings.
 - Phase 5: `npm test` 474/474 passed. `npx web-ext lint` 0 errors, 0 warnings.
 - Phase 6: `npm test` 488/488 passed. `npx web-ext lint` 0 errors, 0 warnings.
+- Phase 7: `npm test` 505/505 passed. `npx web-ext lint` 0 errors, 0 warnings.

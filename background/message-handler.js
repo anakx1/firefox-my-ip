@@ -12,6 +12,7 @@ export const HISTORY_TYPES = Object.freeze([
   "history:settings:get",
   "history:settings:set"
 ]);
+export const WEBHOOK_TYPES = Object.freeze(["webhook:test"]);
 export const PROTOCOL_VERSION = 4;
 
 function isPlainObject(value) {
@@ -107,7 +108,13 @@ async function handleHistory(type, payload, history) {
  * that is used for messages from an unexpected sender. Malformed but trusted
  * messages get a structured error envelope instead of silence.
  */
-export function createMessageHandler({ getResult, history, runtimeId, logger = () => {} } = {}) {
+export function createMessageHandler({
+  getResult,
+  history,
+  webhook,
+  runtimeId,
+  logger = () => {}
+} = {}) {
   if (typeof getResult !== "function") {
     throw new TypeError("createMessageHandler requires a getResult function");
   }
@@ -122,16 +129,31 @@ export function createMessageHandler({ getResult, history, runtimeId, logger = (
     }
 
     const isHistoryType = HISTORY_TYPES.includes(message.type);
-    if (message.type !== SUPPORTED_TYPE && !isHistoryType) {
+    const isWebhookType = WEBHOOK_TYPES.includes(message.type);
+    if (message.type !== SUPPORTED_TYPE && !isHistoryType && !isWebhookType) {
       return Promise.resolve(failure(ErrorCode.UNKNOWN_MESSAGE, "Unsupported message type."));
     }
     if (isHistoryType && !history) {
+      return Promise.resolve(failure(ErrorCode.UNKNOWN_MESSAGE, "Unsupported message type."));
+    }
+    if (isWebhookType && !webhook) {
       return Promise.resolve(failure(ErrorCode.UNKNOWN_MESSAGE, "Unsupported message type."));
     }
 
     const payload = message.payload;
     if (payload !== undefined && !isPlainObject(payload)) {
       return Promise.resolve(failure(ErrorCode.INVALID_MESSAGE, "The message payload must be an object."));
+    }
+
+    if (isWebhookType) {
+      return (async () => {
+        try {
+          return success(await webhook.test());
+        } catch (error) {
+          logger(error);
+          return { ok: false, error: { code: "WEBHOOK_ERROR", message: "The webhook test failed." } };
+        }
+      })();
     }
 
     if (isHistoryType) {

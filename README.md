@@ -46,8 +46,9 @@ endpoint checks.
 - **Settings** controls system/light/dark theme, compact/expanded density,
   automatic refresh interval, preferred address order, copy behavior, visible
   dashboard sections, intelligence and DNS providers, network labels, the
-  expected country/ASN watchdog, monitoring, notifications, retention and local
-  data management. General preferences save automatically.
+  expected country/ASN watchdog, an optional change webhook, monitoring,
+  notifications, retention and local data management. General preferences save
+  automatically.
 - **Diagnostics** opens a dedicated page with internet, IPv4 and IPv6 checks,
   endpoint availability, five-sample HTTP latency, and optional download/upload
   speed tests. Every measurement uses actual bytes and elapsed time; failures
@@ -100,6 +101,19 @@ endpoint checks.
   never treated as a mismatch. This is an interval check, not a kill switch: it
   cannot block traffic or disconnect a VPN, and it only runs on refreshes and
   monitoring checks.
+- **Quick actions** add a right-click **Look up in My IP** item for links and
+  selected text, plus a keyboard shortcut to copy the current address. Links and
+  hostnames open the DNS tool; IP selections open the IP lookup tool. The value
+  is prefilled only and is never submitted automatically. Both actions are
+  skipped on Firefox for Android, where `contextMenus` and `commands` are not
+  available.
+- **Change webhook** is an off-by-default HTTPS POST after a confirmed IP
+  address change. The payload contains the previous and current addresses,
+  ISP/ASN and the change summary. The URL and bearer token are local settings,
+  are never included in exports or logs, and are not part of the payload. A test
+  button and payload preview are provided. Delivery is currently **disabled
+  pending data-collection permission approval**; configuring an endpoint does
+  not start sending.
 - **Refresh** bypasses the address and intelligence result caches. Provider
   rate-limit cooldowns are still respected.
 - Address results are cached for **60 seconds** and failures retry after
@@ -119,8 +133,9 @@ endpoint checks.
   popup scrolls when its content is taller than the window.
 
 No accounts, no tracking, no analytics, no remote assets. Network requests are
-limited to address lookups, the selected intelligence provider, and user-initiated
-diagnostics, privacy checks or network tools.
+limited to address lookups, the selected intelligence provider, user-initiated
+diagnostics, privacy checks or network tools, and the opt-in change webhook
+(which remains disabled pending approval).
 
 ## Privacy
 
@@ -143,6 +158,12 @@ diagnostics, privacy checks or network tools.
   mismatch values when that check is enabled. Notification permission is
   optional and requested only when the user enables notifications or the
   watchdog.
+- The optional change webhook would send the previous and current public
+  addresses, ISP/ASN and a short change summary to the exact HTTPS host chosen by
+  the user. Firefox requests optional host access for that one hostname only.
+  The endpoint URL and bearer token are not included in the payload, history
+  exports or logs. Delivery is disabled until the proposed data-collection
+  permission change is approved; see `PROGRESS.md`.
 - No browsing history is collected, and no analytics or telemetry are used.
 - IPv4 and IPv6 can resolve to different locations or providers. The dashboard
   labels the single address used for the intelligence profile; it does not
@@ -186,6 +207,8 @@ background/
   message-handler.js          sender/protocol validation + response envelopes
   request-manager.js          in-flight dedupe, force bypass, address + intelligence
   history-service.js          history recording, alarms, notifications and settings
+  quick-actions.js            guarded context menu, Network Tools link and copy command
+  webhook-service.js          gated confirmed-change delivery and test requests
 modules/
   ip/
     validation.js             strict IPv4/IPv6, canonical comparison, payloads
@@ -215,6 +238,10 @@ modules/
     format.js                 history labels, filters and time formatting
   labels/
     schema.js                 ASN/CIDR label validation, matching and merging
+  quick-actions/
+    targets.js                selection/link parsing and Network Tools prefill URLs
+  webhook/
+    webhook.js                HTTPS validation, payload, preview, retries and gate
   network-tools/
     constants.js              tool limits, provider metadata and error codes
     ip-math.js                IPv4/IPv6 numeric helpers, masks and PTR names
@@ -464,6 +491,37 @@ returned by the named service, and has a copy action. Tool results are not store
   suggests trying GET. The GET response body is cancelled immediately. This is
   not a TCP port scanner, and only HTTPS is supported.
 
+### Quick actions and change webhook
+
+The background registers quick actions only when the browser exposes the
+corresponding APIs.
+
+- **Context menu:** **Look up in My IP** appears for links and selected text.
+  A selected URL is reduced to its hostname, a selected IP opens **IP lookup**,
+  and a hostname opens **DNS lookup**. Unknown selected text is placed in the IP
+  lookup field as-is. The Network Tools page reads `tool` and `value` query
+  parameters, selects the tool, fills the field and focuses it. It does not run
+  the lookup or make any request until the user presses the tool button.
+- **Keyboard shortcut:** `Alt+Shift+C` copies the preferred current address. The
+  shortcut uses `navigator.clipboard.writeText` with the `clipboardWrite`
+  permission and reports nothing when the clipboard API is unavailable.
+- **Android:** `contextMenus` and `commands` are not available. Installation and
+  all other features continue normally; unsupported action code is never called.
+- **Webhook:** the URL must be HTTPS with no embedded credentials. The browser
+  requests an optional host permission for exactly that hostname when the user
+  enables the webhook. Delivery is attempted only for a confirmed IPv4/IPv6
+  change, never for an initial record or a provider-only change. It uses a
+  bounded timeout and at most three attempts, retrying only network failures,
+  408, 425, 429 and 5xx responses. The bearer token is sent in an `Authorization`
+  header. The payload has schema version `1`, event `ip_changed`, the observed
+  time, previous/current address snapshots, per-family change values and a short
+  summary. The browser intercepts the request, so this is not a hidden channel
+  and it remains disabled until the proposed data-collection permission is
+  approved.
+- The Settings page shows a payload preview generated from example data. It
+  never includes the endpoint or token. A **Send test** button uses the stored
+  endpoint but remains disabled while the approval gate is closed.
+
 ### Message protocol
 
 Phase 8 adds `history:import` and the optional side-effect flags on `ip:get`;
@@ -496,7 +554,12 @@ History requests:
 { type: "history:import", payload: { records: HistoryRecord[] } }
 { type: "history:settings:get" }
 { type: "history:settings:set", payload: { settings: HistorySettings } }
+{ type: "webhook:test" }
 ```
+
+`webhook:test` sends the stored example payload only when the webhook approval
+gate is open and the one-host permission is already granted. It takes no
+payload and never returns the endpoint or token.
 
 `history:import` accepts at most 2,000 records and merges them into local
 history. Invalid records and existing IDs are skipped; existing records are
@@ -758,8 +821,13 @@ The test suite covers:
 - intelligence provider filtering, selected-provider cache reuse and safe
   fallback when preferences are unavailable
 - Cloudflare/Google DoH provider selection and custom endpoint compatibility
-- manifest integrity (version sync, permissions, referenced files, no inline
-  scripts) and diagnostics/privacy/history/network-tools packaging
+- context-menu target extraction, Network Tools prefill URLs, guarded install
+  without Android APIs and clipboard command copying
+- webhook HTTPS validation, credential rejection, payload/preview redaction,
+  permission checks, bounded retries, permanent-error handling and the approval
+  gate
+- manifest integrity (version sync, permissions, commands, referenced files, no
+  inline scripts) and diagnostics/privacy/history/network-tools packaging
 
 ### Manual Firefox checks
 
@@ -901,6 +969,29 @@ These need a real browser and are not run in Termux:
 48. In Firefox's Network panel, confirm tool requests go only to the listed
     services/endpoint; confirm tool results do not appear in storage or history.
     Test copy success and clipboard denial for at least one tool.
+49. Right-click a normal link and choose **Look up in My IP**. Confirm Network
+    Tools opens on the DNS tab with the link hostname filled in and no request
+    has started. Press the tool button explicitly and confirm the lookup runs.
+50. Select an IPv4 and IPv6 address, use the same context menu, and confirm the
+    IP lookup tab is prefilled. Select a URL and a hostname and confirm they open
+    DNS. Confirm a link with a non-HTTP scheme is ignored.
+51. Press `Alt+Shift+C` in Firefox and paste into an editor. Confirm the preferred
+    current address was copied. Change the preferred family in Settings and
+    repeat. Check `about:addons` → gear → **Manage Extension Shortcuts** to change
+    the key if it conflicts with another shortcut.
+52. On Firefox Android, confirm the extension still starts, the popup and pages
+    work, and no context-menu or command error appears in the console.
+53. In **Settings**, open **Change webhook**. Confirm the enable checkbox and
+    **Send test** are disabled and the section says approval is required. Enter a
+    valid HTTPS endpoint and token, leave the field, reload Settings, and confirm
+    they persist locally.
+54. Press **Preview payload** and confirm the JSON shows previous/current
+    addresses, ISP/ASN and change values, but no endpoint URL or token. Confirm
+    previewing starts no request. Try an HTTP URL and a URL with embedded
+    credentials; both must be rejected.
+55. While delivery is gated, confirm no webhook request occurs after an IP
+    change, history export, settings export/log or test click. Do not flip the
+    approval constant until the data-collection permission proposal is accepted.
 
 ### Expected network watchdog
 
@@ -923,9 +1014,9 @@ These need a real browser and are not run in Termux:
 
 ## Install and distribution
 
-49. Open `about:debugging#/runtime/this-firefox`.
-50. Click **Load Temporary Add-on…** and select `manifest.json` or the `.xpi`.
-51. The add-on is removed when Firefox restarts.
+56. Open `about:debugging#/runtime/this-firefox`.
+57. Click **Load Temporary Add-on…** and select `manifest.json` or the `.xpi`.
+58. The add-on is removed when Firefox restarts.
 
 For a permanent install the `.xpi` must be signed. Submit the packaged file at
 <https://addons.mozilla.org/developers/> as an **unlisted** add-on (free) and
@@ -938,6 +1029,8 @@ auto-reloading during development.
 | --- | --- |
 | `storage` | cache addresses/intelligence and store local IP history/settings |
 | `alarms` | opt-in 5/15/30/60 minute monitoring; no in-memory timer |
+| `contextMenus` | right-click **Look up in My IP** for links and selected text |
+| `clipboardWrite` | keyboard shortcut copies the current address without a page gesture |
 | `notifications` (optional) | user-enabled IP/ISP change and expected-network mismatch notifications |
 | `https://api.ipify.org/*` | IPv4 lookup and IPv4 connectivity probe |
 | `https://api64.ipify.org/*` | dual-stack connectivity probe |
@@ -950,19 +1043,21 @@ auto-reloading during development.
 | `https://rdap.org/*` | RDAP bootstrap routing for user-initiated registration lookups |
 | `https://rdap.arin.net/*`, `https://rdap.db.ripe.net/*`, `https://rdap.apnic.net/*`, `https://rdap.lacnic.net/*`, `https://rdap.afrinic.net/*`, `https://rdap.registro.br/*` | RDAP registry redirects |
 | `https://bash.ws/*`, `https://*.bash.ws/*` | optional, user-granted DNS resolver observation |
-| `https://*/*` (optional) | endpoint checker; permission is requested for the entered hostname (all ports) |
+| `https://*/*` (optional) | endpoint checker and change webhook; permission is requested for the entered/configured hostname (all ports) |
 
-No clipboard or `tabs` permission is required: the popup copies in response to
-a click and opens diagnostics/privacy/history/tools with `tabs.create` for URLs
-inside the extension. The bash.ws host permission and `notifications` are
-optional and requested from the user when their features are enabled. Optional
-hosts are declared with `optional_host_permissions`, which Firefox supports
-from version 128. The endpoint checker's `https://*/*` entry lets the page
-request only the hostname entered; Firefox match patterns grant that hostname on
-all ports. Access is not granted until the user approves that request. WebRTC
-STUN traffic uses the browser's built-in STUN client and needs no host
-permission. Firefox does not allow `alarms` to be optional, so it is a required
-permission.
+`clipboardWrite` is used by the keyboard shortcut and is not requested at
+runtime; the popup's click-triggered copy still uses `navigator.clipboard` with
+its hidden-textarea fallback. The popup opens
+diagnostics/privacy/history/tools with `tabs.create` for URLs inside the
+extension, so no `tabs` permission is required. The bash.ws host permission and
+`notifications` are optional and requested from the user when their features are
+enabled. Optional hosts are declared with `optional_host_permissions`, which
+Firefox supports from version 128. The endpoint checker and webhook share the
+`https://*/*` optional entry; each requests only the hostname entered or
+configured, although Firefox match patterns grant that hostname on all ports.
+Access is not granted until the user approves that request. WebRTC STUN traffic
+uses the browser's built-in STUN client and needs no host permission. Firefox
+does not allow `alarms` to be optional, so it is a required permission.
 
 ## Limits and notes
 
@@ -982,11 +1077,17 @@ permission.
   The extension transmits the public IP needed for the requested lookup and
   user-initiated diagnostics or privacy checks; it stores data locally and
   collects no browsing history. A proposed replacement value is recorded in
-  `PROGRESS.md` and is not applied without maintainer approval.
+  `PROGRESS.md` and is not applied without maintainer approval. The change
+  webhook would additionally transmit the same address/ISP/ASN change data to a
+  user-chosen endpoint, but delivery remains disabled pending that approval.
 - Firefox for Android 142+ is declared. `contextMenus` and keyboard `commands`
   are not available on Firefox for Android, so quick actions are skipped there.
   Action badges may not be displayed on every Android build; badge updates are
   best-effort. All other core pages use APIs available on Android.
+- Webhook delivery is best-effort. A closed browser, a failed host-permission
+  grant or an endpoint outage can miss a change; the extension does not queue
+  webhooks or retry after the bounded attempts. Endpoint certificates must be
+  valid because plain HTTP and certificate bypasses are not offered.
 - HTTP latency is not an ICMP ping. The browser does not expose ICMP, and the
   four connectivity hostnames are used to test address families indirectly.
 - Speed results are approximate and include TCP/TLS, server and protocol

@@ -11,6 +11,7 @@ import { lookupIp } from "../modules/network-tools/lookup.js";
 import { lookupDns, lookupReverseDns } from "../modules/network-tools/dns.js";
 import { lookupRdap } from "../modules/network-tools/rdap.js";
 import { parseEndpointInput, checkEndpoint } from "../modules/network-tools/endpoint.js";
+import { readQuickActionPrefill } from "../modules/quick-actions/targets.js";
 import {
   intelligenceProviderIds,
   dnsProviderId
@@ -289,6 +290,57 @@ function setButtonBusy(button, busy, busyText, idleText) {
 
 function setResultVisible(element, visible) {
   if (element) element.hidden = !visible;
+}
+
+const PREFILL_FIELDS = {
+  lookup: "lookupIp",
+  subnet: "subnetIp",
+  cidr: "cidrInput",
+  validator: "validatorIp",
+  dns: "dnsName",
+  reverse: "reverseIp",
+  rdap: "rdapIp",
+  endpoint: "endpointUrl"
+};
+
+const PREFILL_STATUS = {
+  lookup: "lookupStatus",
+  subnet: "subnetStatus",
+  cidr: "cidrStatus",
+  validator: "validatorStatus",
+  dns: "dnsStatus",
+  reverse: "reverseStatus",
+  rdap: "rdapStatus",
+  endpoint: "endpointStatus"
+};
+
+/**
+ * Fills the requested tool from a context-menu action. This only sets form
+ * values; it never submits a request, so no network call starts until the user
+ * explicitly presses the tool's action button.
+ */
+function applyQuickActionPrefill(prefill) {
+  const field = PREFILL_FIELDS[prefill?.tool];
+  const input = field ? els[field] : null;
+  if (!input) return false;
+
+  input.value = prefill.value;
+  if (prefill.tool === "subnet" && prefill.value.includes("/")) {
+    const [address, prefix] = prefill.value.split("/", 2);
+    input.value = address;
+    els.subnetMask.value = `/${prefix}`;
+  }
+
+  const status = els[PREFILL_STATUS[prefill.tool]];
+  setStatus(
+    status,
+    "idle",
+    "Value filled in from the context menu. Nothing has been sent; review it, then run the tool."
+  );
+  setPageStatus("idle", "Value ready — nothing sent");
+  announce("Value filled in. Nothing has been sent.");
+  input.focus();
+  return true;
 }
 
 function clearChildren(element) {
@@ -972,6 +1024,12 @@ function setupSearch() {
     selectTool(initial, false);
   } else {
     selectTool("lookup", false);
+  }
+
+  const prefill = readQuickActionPrefill(globalThis.location?.search);
+  if (prefill) {
+    selectTool(prefill.tool, false);
+    applyQuickActionPrefill(prefill);
   }
 }
 

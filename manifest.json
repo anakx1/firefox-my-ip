@@ -15,7 +15,7 @@
       "strict_min_version": "142.0"
     }
   },
-  "permissions": ["storage", "alarms"],
+  "permissions": ["storage", "alarms", "contextMenus", "clipboardWrite"],
   "host_permissions": [
     "https://api.ipify.org/*",
     "https://api64.ipify.org/*",
@@ -43,6 +43,14 @@
   "background": {
     "type": "module",
     "scripts": ["background/background.js"]
+  },
+  "commands": {
+    "copy-current-ip": {
+      "suggested_key": {
+        "default": "Alt+Shift+C"
+      },
+      "description": "Copy the current public IP address"
+    }
   },
   "action": {
     "default_title": "My IP",

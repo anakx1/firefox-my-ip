@@ -222,6 +222,57 @@
           </p>
         </section>
 
+        <section class="settings-section" data-span="wide" aria-labelledby="webhook-title">
+          <div class="section-head">
+            <div>
+              <h2 id="webhook-title">Change webhook</h2>
+              <p class="hint">
+                Optionally send an HTTPS POST when a confirmed IP address change is recorded. This is
+                off by default and separate from notifications.
+              </p>
+            </div>
+            <span id="webhook-state" class="status" data-state="idle">Approval required</span>
+          </div>
+          <div class="settings-form">
+            <label class="check-row" for="webhook-enabled">
+              <input id="webhook-enabled" type="checkbox" disabled />
+              <span>Send a webhook when a confirmed IP address changes</span>
+            </label>
+            <div class="settings-row">
+              <label for="webhook-url">HTTPS endpoint</label>
+              <input
+                id="webhook-url"
+                type="url"
+                maxlength="2048"
+                placeholder="https://example.com/my-ip-hook"
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </div>
+            <div class="settings-row">
+              <label for="webhook-token">Bearer token (optional)</label>
+              <input
+                id="webhook-token"
+                type="password"
+                maxlength="512"
+                autocomplete="new-password"
+                spellcheck="false"
+              />
+            </div>
+            <div class="settings-actions">
+              <button id="webhook-preview-button" type="button">Preview payload</button>
+              <button id="webhook-test" class="primary" type="button" disabled>Send test</button>
+              <span id="webhook-status" class="hint" role="status" aria-live="polite"></span>
+            </div>
+            <pre id="webhook-preview" class="payload-preview" aria-label="Webhook payload preview" hidden></pre>
+          </div>
+          <p id="webhook-note" class="note">
+            Delivery is disabled until the data-collection permission change is approved. The endpoint
+            URL and token stay in local settings; they are never included in history exports or logs.
+            Requests use HTTPS only and are sent only after a confirmed IP change.
+          </p>
+        </section>
+
         <section class="settings-section" data-span="wide" aria-labelledby="history-settings-title">
           <div class="section-head">
             <div>
@@ -299,8 +350,8 @@
         <section class="settings-section danger-zone" data-span="wide" aria-labelledby="reset-title">
           <h2 id="reset-title">Reset settings</h2>
           <p class="hint">
-            Restores theme, display, copy, provider, network labels, monitoring, notification and
-            retention defaults. IP history and the saved privacy baseline are preserved.
+            Restores theme, display, copy, provider, network labels, webhook configuration,
+            monitoring, notification and retention defaults. IP history and the saved privacy baseline are preserved.
           </p>
           <div class="settings-actions">
             <button id="reset-settings" class="danger" type="button">Reset all settings</button>
