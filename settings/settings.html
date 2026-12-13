@@ -135,6 +135,48 @@
           </div>
         </section>
 
+        <section class="settings-section" data-span="wide" aria-labelledby="network-labels-title">
+          <h2 id="network-labels-title">Network labels</h2>
+          <p class="hint">
+            Label networks such as Home, Office or VPN by ASN or IP prefix. Labels appear in the
+            popup and history, and are included in history JSON exports. A label matches when its
+            ASN equals the current ASN, or when either current address falls inside its CIDR.
+          </p>
+          <div class="settings-form label-form">
+            <div class="settings-row">
+              <label for="label-name">Label name</label>
+              <input id="label-name" type="text" maxlength="40" placeholder="Home" autocomplete="off" />
+            </div>
+            <div class="settings-row">
+              <label for="label-type">Match by</label>
+              <select id="label-type">
+                <option value="asn">ASN</option>
+                <option value="prefix">IP prefix</option>
+              </select>
+            </div>
+            <div class="settings-row">
+              <label for="label-value">ASN or CIDR value</label>
+              <input
+                id="label-value"
+                type="text"
+                maxlength="64"
+                placeholder="AS64500"
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </div>
+            <div class="settings-actions">
+              <button id="add-label" class="primary" type="button">Add label</button>
+              <span id="label-status" class="hint" role="status" aria-live="polite"></span>
+            </div>
+          </div>
+          <ul id="network-label-list" class="label-list" aria-label="Network labels"></ul>
+          <p class="hint">
+            Prefix labels accept IPv4 or IPv6 CIDR. Host bits are normalized to the network
+            address. Labels are local configuration; they are not sent to any provider.
+          </p>
+        </section>
+
         <section class="settings-section" data-span="wide" aria-labelledby="watchdog-title">
           <h2 id="watchdog-title">Expected network watchdog</h2>
           <p class="hint">
@@ -257,8 +299,8 @@
         <section class="settings-section danger-zone" data-span="wide" aria-labelledby="reset-title">
           <h2 id="reset-title">Reset settings</h2>
           <p class="hint">
-            Restores theme, display, copy, provider, monitoring, notification and retention defaults.
-            IP history and the saved privacy baseline are preserved.
+            Restores theme, display, copy, provider, network labels, monitoring, notification and
+            retention defaults. IP history and the saved privacy baseline are preserved.
           </p>
           <div class="settings-actions">
             <button id="reset-settings" class="danger" type="button">Reset all settings</button>

@@ -1,3 +1,47 @@
+.label-list {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.label-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.label-list li:first-child {
+  border-top: 0;
+}
+
+.label-list .label-empty {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.label-list .label-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.label-list .label-copy .muted {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.label-list .label-remove {
+  flex: none;
+  padding: 5px 9px;
+  font-size: 12px;
+}
+
 .history-settings-grid {
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   align-items: start;

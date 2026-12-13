@@ -1,6 +1,7 @@
 "use strict";
 
 import { CHANGE_STATUS } from "./constants.js";
+import { matchNetworkLabels } from "../labels/schema.js";
 
 const STATUS_LABELS = Object.freeze({
   [CHANGE_STATUS.INITIAL]: "Initial observation",
@@ -35,7 +36,10 @@ export function changeSummaryText(record) {
   return summary.length > 0 ? summary.join("; ") : changeStatusLabel(record?.changeStatus);
 }
 
-export function filterHistoryRecords(records, { query = "", filter = "all" } = {}) {
+export function filterHistoryRecords(
+  records,
+  { query = "", filter = "all", labels = [] } = {}
+) {
   const search = typeof query === "string" ? query.trim().toLowerCase() : "";
   const selected = typeof filter === "string" ? filter : "all";
 
@@ -74,7 +78,8 @@ export function filterHistoryRecords(records, { query = "", filter = "all" } = {
       record.asn,
       record.changeStatus,
       changeStatusLabel(record.changeStatus),
-      ...(record.changeSummary ?? [])
+      ...(record.changeSummary ?? []),
+      ...matchNetworkLabels(labels, record).map((label) => label.name)
     ]
       .filter(Boolean)
       .join(" ")
@@ -91,4 +96,40 @@ export function formatHistoryTime(value, locale) {
   } catch {
     return new Date(timestamp).toISOString();
   }
+}
+
+export function formatHistoryWeek(value, locale) {
+  const timestamp = Number(value);
+  if (!Number.isFinite(timestamp) || timestamp <= 0) return "Not available";
+  try {
+    return new Date(timestamp).toLocaleDateString(locale, {
+      month: "short",
+      day: "numeric",
+      timeZone: "UTC"
+    });
+  } catch {
+    return new Date(timestamp).toISOString().slice(0, 10);
+  }
+}
+
+/**
+ * Formats a first-to-last observation span. It deliberately does not claim
+ * continuous uptime: checks between records may be missing.
+ */
+export function formatObservedDuration(ms) {
+  const value = Number(ms);
+  if (!Number.isFinite(value) || value <= 0) return "one observation";
+  if (value < 60_000) return "less than a minute";
+  const minutes = Math.floor(value / 60_000);
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const remainderMinutes = minutes % 60;
+  if (hours < 48) {
+    return remainderMinutes === 0
+      ? `${hours} hr`
+      : `${hours} hr ${remainderMinutes} min`;
+  }
+  const days = Math.floor(hours / 24);
+  const remainderHours = hours % 24;
+  return remainderHours === 0 ? `${days} days` : `${days} days ${remainderHours} hr`;
 }

@@ -34,14 +34,21 @@ export function toCsv(records) {
   return `${rows.join("\r\n")}\r\n`;
 }
 
-export function toJson(records, { selection = "complete", exportedAt = Date.now() } = {}) {
+export function toJson(
+  records,
+  { selection = "complete", exportedAt = Date.now(), labels = [] } = {}
+) {
+  const recordList = Array.isArray(records) ? records : [];
+  const labelList = Array.isArray(labels) ? labels : [];
   return `${JSON.stringify(
     {
       schemaVersion: HISTORY_SCHEMA_VERSION,
       exportedAt: new Date(exportedAt).toISOString(),
       selection: selection === "selected" ? "selected" : "complete",
-      count: Array.isArray(records) ? records.length : 0,
-      records: Array.isArray(records) ? records : []
+      count: recordList.length,
+      labels: labelList,
+      labelCount: labelList.length,
+      records: recordList
     },
     null,
     2

@@ -33,6 +33,7 @@ test("default preferences are complete, privacy-safe and stable", () => {
     copy: { showButtons: true, format: "value" },
     intelligenceProvider: "auto",
     dnsProvider: "cloudflare",
+    networkLabels: [],
     watchdog: { enabled: false, expectedCountry: "", expectedAsn: "" },
     updatedAt: null
   });
@@ -75,6 +76,27 @@ test("normalization replaces invalid values and ignores unknown keys", () => {
     expectedAsn: ""
   });
   assert.equal("unexpected" in normalized, false);
+});
+
+test("network labels are normalized and merged with general preferences", () => {
+  const normalized = normalizePreferences({
+    networkLabels: [
+      { id: "home", name: "Home", type: "asn", value: "64500" },
+      { id: "office", name: "Office", type: "prefix", value: "203.0.113.99/24" },
+      { id: "bad", name: "", type: "asn", value: "AS1" }
+    ]
+  });
+  assert.deepEqual(normalized.networkLabels, [
+    { id: "home", name: "Home", type: "asn", value: "AS64500" },
+    { id: "office", name: "Office", type: "prefix", value: "203.0.113.0/24" }
+  ]);
+
+  const replaced = mergePreferences(
+    { networkLabels: [normalized.networkLabels[0]] },
+    { networkLabels: [normalized.networkLabels[1]] },
+    NOW
+  );
+  assert.deepEqual(replaced.networkLabels.map((label) => label.name), ["Office"]);
 });
 
 test("watchdog settings normalize country and ASN values", () => {

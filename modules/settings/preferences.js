@@ -4,6 +4,7 @@ import {
   createDefaultWatchdogSettings,
   normalizeWatchdogSettings
 } from "../watchdog/check.js";
+import { normalizeNetworkLabels } from "../labels/schema.js";
 
 /**
  * Versioned, local-only presentation and provider preferences.
@@ -73,6 +74,7 @@ export function createDefaultPreferences() {
     },
     intelligenceProvider: "auto",
     dnsProvider: "cloudflare",
+    networkLabels: [],
     watchdog: createDefaultWatchdogSettings(),
     updatedAt: null
   };
@@ -117,6 +119,7 @@ export function normalizePreferences(raw) {
       defaults.intelligenceProvider
     ),
     dnsProvider: oneOf(raw.dnsProvider, DNS_PROVIDER_IDS, defaults.dnsProvider),
+    networkLabels: normalizeNetworkLabels(raw.networkLabels),
     watchdog: normalizeWatchdogSettings(raw.watchdog),
     updatedAt: Number.isFinite(Number(raw.updatedAt)) && Number(raw.updatedAt) > 0
       ? Number(raw.updatedAt)
@@ -139,6 +142,9 @@ export function mergePreferences(current, patch, now = Date.now()) {
       ...base.copy,
       ...(isPlainObject(input.copy) ? input.copy : {})
     },
+    networkLabels: Array.isArray(input.networkLabels)
+      ? input.networkLabels
+      : base.networkLabels,
     watchdog: {
       ...base.watchdog,
       ...(isPlainObject(input.watchdog) ? input.watchdog : {})

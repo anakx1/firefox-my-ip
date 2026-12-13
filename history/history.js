@@ -5,10 +5,18 @@ import {
   changeStatusState,
   changeSummaryText,
   filterHistoryRecords,
-  formatHistoryTime
+  formatHistoryTime,
+  formatHistoryWeek,
+  formatObservedDuration
 } from "../modules/history/format.js";
 import { historyExportFilename, toCsv, toJson } from "../modules/history/export.js";
+import { buildHistoryInsights } from "../modules/history/insights.js";
 import { MAX_IMPORT_CHARS, parseHistoryImport } from "../modules/history/import.js";
+import {
+  matchNetworkLabels,
+  mergeNetworkLabels
+} from "../modules/labels/schema.js";
+import { readPreferencesState, writePreferences } from "../modules/settings/store.js";
 import { showConfirm } from "../ui/dialog.js";
 import { showToast } from "../ui/toast.js";
 
@@ -23,9 +31,15 @@ const els = {
   currentIpv6: document.getElementById("current-ipv6"),
   currentIsp: document.getElementById("current-isp"),
   currentAsn: document.getElementById("current-asn"),
+  currentLabels: document.getElementById("current-labels"),
   currentTime: document.getElementById("current-time"),
   previousIps: document.getElementById("previous-ips"),
   checkNow: document.getElementById("check-now"),
+  insightsSummary: document.getElementById("insights-summary"),
+  weeklyChanges: document.getElementById("weekly-changes"),
+  weeklyNote: document.getElementById("weekly-note"),
+  observedIps: document.getElementById("observed-ips"),
+  historyTimeline: document.getElementById("history-timeline"),
   historyCount: document.getElementById("history-count"),
   search: document.getElementById("history-search"),
   filter: document.getElementById("history-filter"),
@@ -45,6 +59,7 @@ const els = {
 };
 
 let allRecords = [];
+let networkLabels = [];
 let selected = new Set();
 let busy = false;
 let searchRenderTimer = null;
@@ -101,12 +116,36 @@ function valueOrUnavailable(value) {
   return typeof value === "string" && value.trim() !== "" ? value : "Not available";
 }
 
+function recordLabels(record) {
+  return matchNetworkLabels(networkLabels, record);
+}
+
+function labelsText(record) {
+  const labels = recordLabels(record);
+  return labels.length > 0 ? labels.map((label) => label.name).join(", ") : "Not labeled";
+}
+
+function appendLabelBadges(element, record) {
+  const labels = recordLabels(record);
+  if (labels.length === 0) {
+    element.textContent = "—";
+    return;
+  }
+  for (const label of labels) {
+    const badge = document.createElement("span");
+    badge.className = "network-label";
+    badge.textContent = label.name;
+    element.append(badge);
+  }
+}
+
 function renderCurrent() {
   const current = allRecords[0] ?? null;
   els.currentIpv4.textContent = valueOrUnavailable(current?.ipv4);
   els.currentIpv6.textContent = valueOrUnavailable(current?.ipv6);
   els.currentIsp.textContent = valueOrUnavailable(current?.isp);
   els.currentAsn.textContent = valueOrUnavailable(current?.asn);
+  els.currentLabels.textContent = current ? labelsText(current) : "Not labeled";
   els.currentTime.textContent = current ? formatHistoryTime(current.recordedAt) : "Not available";
 
   els.previousIps.replaceChildren();
@@ -140,8 +179,166 @@ function renderCurrent() {
 function filteredRecords() {
   return filterHistoryRecords(allRecords, {
     query: els.search.value,
-    filter: els.filter.value
+    filter: els.filter.value,
+    labels: networkLabels
   });
+}
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+function svgElement(name, attributes = {}) {
+  const element = document.createElementNS(SVG_NS, name);
+  for (const [key, value] of Object.entries(attributes)) {
+    element.setAttribute(key, String(value));
+  }
+  return element;
+}
+
+function renderWeeklyChart(weekly) {
+  els.weeklyChanges.replaceChildren();
+  const width = 560;
+  const height = 180;
+  const padding = { top: 12, right: 8, bottom: 30, left: 28 };
+  const plotWidth = width - padding.left - padding.right;
+  const plotHeight = height - padding.top - padding.bottom;
+  const max = Math.max(1, ...weekly.map((week) => week.changes));
+  const slot = plotWidth / weekly.length;
+  const barWidth = Math.max(6, Math.min(44, slot * 0.58));
+
+  const svg = svgElement("svg", {
+    viewBox: `0 0 ${width} ${height}`,
+    role: "img",
+    "aria-label": `Changes per week for the last ${weekly.length} weeks`
+  });
+  const grid = svgElement("g", { class: "weekly-grid" });
+  for (let index = 0; index <= Math.min(4, max); index += 1) {
+    const value = (max / Math.min(4, max)) * index;
+    const y = padding.top + plotHeight - (value / max) * plotHeight;
+    grid.append(svgElement("line", {
+      x1: padding.left,
+      x2: width - padding.right,
+      y1: y,
+      y2: y
+    }));
+  }
+  svg.append(grid);
+
+  weekly.forEach((week, index) => {
+    const heightRatio = week.changes / max;
+    const barHeight = week.changes > 0 ? Math.max(3, heightRatio * plotHeight) : 0;
+    const x = padding.left + index * slot + (slot - barWidth) / 2;
+    const y = padding.top + plotHeight - barHeight;
+    const bar = svgElement("rect", {
+      x,
+      y,
+      width: barWidth,
+      height: barHeight,
+      rx: 3,
+      class: week.changes > 0 ? "week-bar has-changes" : "week-bar"
+    });
+    const title = svgElement("title");
+    title.textContent = `${formatHistoryWeek(week.weekStart)}: ${week.changes} change${
+      week.changes === 1 ? "" : "s"
+    }, ${week.observations} observation${week.observations === 1 ? "" : "s"}`;
+    bar.append(title);
+    svg.append(bar);
+
+    if (index === 0 || index === weekly.length - 1 || weekly.length <= 6) {
+      const label = svgElement("text", {
+        x: x + barWidth / 2,
+        y: height - 8,
+        "text-anchor": "middle",
+        class: "week-label"
+      });
+      label.textContent = formatHistoryWeek(week.weekStart);
+      svg.append(label);
+    }
+  });
+
+  els.weeklyChanges.append(svg);
+}
+
+function renderInsights() {
+  const insights = buildHistoryInsights(allRecords, { now: Date.now(), weeks: 8 });
+  els.insightsSummary.textContent = `${insights.observations} observation${
+    insights.observations === 1 ? "" : "s"
+  } · ${insights.changes} change${insights.changes === 1 ? "" : "s"}`;
+  els.insightsSummary.dataset.state = insights.observations > 0 ? "ok" : "idle";
+
+  renderWeeklyChart(insights.weekly);
+  els.weeklyNote.textContent =
+    "Last eight weeks. Only recorded checks are counted; time between checks is not measured.";
+
+  els.observedIps.replaceChildren();
+  if (insights.addresses.length === 0) {
+    const empty = document.createElement("li");
+    empty.className = "empty";
+    empty.textContent = "No addresses observed.";
+    els.observedIps.append(empty);
+  } else {
+    for (const entry of insights.addresses) {
+      const item = document.createElement("li");
+      const address = document.createElement("strong");
+      address.textContent = entry.address;
+      const detail = document.createElement("span");
+      detail.className = "muted";
+      detail.textContent =
+        ` · ${formatObservedDuration(entry.observedMs)} · ${entry.observations} observation${
+          entry.observations === 1 ? "" : "s"
+        } · ${entry.families.map((family) => family.toUpperCase()).join("/")} · first ${formatHistoryTime(
+          entry.firstSeen
+        )} · last ${formatHistoryTime(entry.lastSeen)}`;
+      item.append(address, detail);
+      els.observedIps.append(item);
+    }
+  }
+
+  els.historyTimeline.replaceChildren();
+  if (insights.timeline.length === 0) {
+    const empty = document.createElement("li");
+    empty.className = "empty";
+    empty.textContent = "No observations yet.";
+    els.historyTimeline.append(empty);
+    return;
+  }
+
+  for (const record of insights.timeline.slice().reverse()) {
+    const item = document.createElement("li");
+    item.className = "timeline-item";
+    item.dataset.state = changeStatusState(record.changeStatus);
+
+    const marker = document.createElement("span");
+    marker.className = "timeline-marker";
+    marker.setAttribute("aria-hidden", "true");
+
+    const body = document.createElement("div");
+    body.className = "timeline-body";
+    const heading = document.createElement("div");
+    heading.className = "timeline-heading";
+    const time = document.createElement("strong");
+    time.textContent = formatHistoryTime(record.recordedAt);
+    const badge = document.createElement("span");
+    badge.className = "record-badge";
+    badge.dataset.state = changeStatusState(record.changeStatus);
+    badge.textContent = changeStatusLabel(record.changeStatus);
+    heading.append(time, badge);
+    const summary = document.createElement("p");
+    summary.textContent = changeSummaryText(record);
+    const detail = document.createElement("p");
+    detail.className = "muted timeline-detail";
+    const labels = recordLabels(record).map((label) => label.name);
+    detail.textContent = [
+      record.ipv4 ? `IPv4 ${record.ipv4}` : null,
+      record.ipv6 ? `IPv6 ${record.ipv6}` : null,
+      labels.length > 0 ? `Labels: ${labels.join(", ")}` : null
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    body.append(heading, summary);
+    if (detail.textContent !== "") body.append(detail);
+    item.append(marker, body);
+    els.historyTimeline.append(item);
+  }
 }
 
 function makeCell(text) {
@@ -181,6 +378,11 @@ function renderTable() {
     row.append(makeCell(valueOrUnavailable(record.isp)));
     row.append(makeCell(valueOrUnavailable(record.asn)));
 
+    const labelsCell = document.createElement("td");
+    labelsCell.className = "labels-cell";
+    appendLabelBadges(labelsCell, record);
+    row.append(labelsCell);
+
     const changeCell = document.createElement("td");
     const badge = document.createElement("span");
     badge.className = "record-badge";
@@ -211,9 +413,21 @@ function renderSelection(records = filteredRecords()) {
 
 function render() {
   renderCurrent();
+  renderInsights();
   renderTable();
   els.updated.textContent = `${allRecords.length} local record${allRecords.length === 1 ? "" : "s"} loaded.`;
   setStatus(allRecords.length > 0 ? "Loaded" : "No history", allRecords.length > 0 ? "ok" : "idle");
+}
+
+async function loadLabels() {
+  const state = await readPreferencesState({ area: api?.storage?.local });
+  networkLabels = state.preferences.networkLabels;
+  if (state.error) showStorageNotice(state.error);
+}
+
+async function init() {
+  await loadLabels();
+  await load();
 }
 
 async function load() {
@@ -355,7 +569,7 @@ function exportRecords(format, selection) {
   const now = Date.now();
   const text =
     format === "json"
-      ? toJson(records, { selection, exportedAt: now })
+      ? toJson(records, { selection, exportedAt: now, labels: networkLabels })
       : toCsv(records);
   download(
     text,
@@ -399,11 +613,15 @@ async function importHistory(event) {
     parsed.skipped > 0
       ? ` ${parsed.skipped} invalid or duplicate record${parsed.skipped === 1 ? "" : "s"} will be skipped.`
       : "";
+  const labelsNote =
+    parsed.labels.length > 0
+      ? ` ${parsed.labels.length} network label${parsed.labels.length === 1 ? "" : "s"} will be merged.`
+      : "";
   const confirmed = await showConfirm({
     title: "Import history records?",
     message: `Import ${parsed.records.length} valid history record${
       parsed.records.length === 1 ? "" : "s"
-    }?${skippedNote} Existing records with the same ID are kept.`,
+    }?${skippedNote}${labelsNote} Existing records and labels are kept.`,
     confirmLabel: "Import records"
   });
   if (!confirmed) return;
@@ -414,16 +632,40 @@ async function importHistory(event) {
   announce("Importing history records.");
 
   try {
+    let labelsImported = 0;
+    let labelsError = null;
+    if (parsed.labels.length > 0) {
+      const merged = mergeNetworkLabels(networkLabels, parsed.labels);
+      const result = await writePreferences({
+        area: api?.storage?.local,
+        patch: { networkLabels: merged },
+        onError: () => {}
+      });
+      if (result.error) {
+        labelsError = result.error;
+      } else {
+        networkLabels = result.preferences.networkLabels;
+        labelsImported = parsed.labels.length;
+      }
+    }
+
     const { data } = await send("history:import", { records: parsed.records });
     await load();
     setStatus("Imported", "ok");
     const imported = Number.isFinite(data.imported) ? data.imported : 0;
     const skipped = Number.isFinite(data.skipped) ? data.skipped : 0;
-    const message = `${imported} history record${imported === 1 ? "" : "s"} imported${
+    const labelsText =
+      labelsImported > 0 ? ` and ${labelsImported} network label${labelsImported === 1 ? "" : "s"}` : "";
+    const message = `${imported} history record${imported === 1 ? "" : "s"}${labelsText} imported${
       skipped > 0 ? `; ${skipped} skipped` : ""
     }`;
-    showToast(message, { kind: "success" });
-    announce(`${message}.`);
+    showToast(message, { kind: labelsError ? "warning" : "success" });
+    if (labelsError) {
+      showStorageNotice(labelsError);
+      announce(`${message}. Network labels could not be saved.`);
+    } else {
+      announce(`${message}.`);
+    }
   } catch (error) {
     setStatus("Import error", "error");
     showToast(error instanceof Error ? error.message : "History could not be imported", {
@@ -475,4 +717,4 @@ globalThis.addEventListener?.("pagehide", () => {
   }
 });
 
-void load();
+void init();

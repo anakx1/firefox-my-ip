@@ -336,7 +336,7 @@ input[type="search"] {
 table {
   width: 100%;
   border-collapse: collapse;
-  min-width: 860px;
+  min-width: 980px;
 }
 
 th,
@@ -406,6 +406,143 @@ td {
   color: var(--good);
 }
 
+.insights-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 18px;
+  margin-top: 14px;
+}
+
+.insight-block {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+}
+
+.insight-block h3,
+.timeline-block h3 {
+  margin-bottom: 8px;
+}
+
+.weekly-chart {
+  width: 100%;
+  min-height: 180px;
+}
+
+.weekly-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.weekly-grid line {
+  stroke: var(--line-soft);
+  stroke-width: 1;
+}
+
+.week-bar {
+  fill: var(--line);
+}
+
+.week-bar.has-changes {
+  fill: var(--accent);
+}
+
+.week-label {
+  fill: var(--muted);
+  font-size: 10px;
+}
+
+.timeline-block {
+  margin-top: 18px;
+}
+
+.timeline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline-item {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  padding: 0 0 14px 2px;
+}
+
+.timeline-item::before {
+  position: absolute;
+  top: 15px;
+  bottom: -1px;
+  left: 7px;
+  width: 1px;
+  background: var(--line);
+  content: "";
+}
+
+.timeline-item:last-child::before {
+  display: none;
+}
+
+.timeline-marker {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: 11px;
+  height: 11px;
+  margin-top: 5px;
+  border: 2px solid var(--panel);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.timeline-item[data-state="warning"] .timeline-marker {
+  background: var(--warn);
+}
+
+.timeline-item[data-state="available"] .timeline-marker,
+.timeline-item[data-state="initial"] .timeline-marker {
+  background: var(--good);
+}
+
+.timeline-body {
+  min-width: 0;
+}
+
+.timeline-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.timeline-body p {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.timeline-detail {
+  font-size: 12px;
+}
+
+.labels-cell {
+  min-width: 110px;
+}
+
+.network-label {
+  display: inline-block;
+  margin: 0 4px 3px 0;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(27, 103, 210, 0.12);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .notes li {
   margin-bottom: 5px;
 }
@@ -448,5 +585,9 @@ code {
 
   .history-actions {
     justify-content: flex-start;
+  }
+
+  .insights-grid {
+    grid-template-columns: 1fr;
   }
 }

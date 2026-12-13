@@ -18,6 +18,10 @@ import { clearActivitySummaries } from "../modules/settings/activity.js";
 import { clearBaseline } from "../modules/privacy/baseline.js";
 import { PRIVACY_BASELINE_KEY } from "../modules/privacy/constants.js";
 import { normalizeAsn, normalizeCountryCode } from "../modules/intelligence/normalize.js";
+import {
+  MAX_NETWORK_LABELS,
+  normalizeNetworkLabel
+} from "../modules/labels/schema.js";
 import { createDefaultHistorySettings, HISTORY_KEY, HISTORY_SETTINGS_KEY } from "../modules/history/constants.js";
 import { CACHE_KEY, LEGACY_CACHE_KEY } from "../modules/storage/cache.js";
 import { COOLDOWNS_KEY, INTELLIGENCE_KEY } from "../modules/storage/intelligence.js";
@@ -45,6 +49,12 @@ const els = {
   intelligenceProvider: el("intelligence-provider"),
   dnsProvider: el("dns-provider"),
   providerStatus: el("provider-status"),
+  labelName: el("label-name"),
+  labelType: el("label-type"),
+  labelValue: el("label-value"),
+  addLabel: el("add-label"),
+  labelStatus: el("label-status"),
+  networkLabelList: el("network-label-list"),
   watchdogEnabled: el("watchdog-enabled"),
   watchdogCountry: el("watchdog-country"),
   watchdogAsn: el("watchdog-asn"),
@@ -75,6 +85,7 @@ let preferences = createDefaultPreferences();
 let historySettings = createDefaultHistorySettings();
 let monitoringSupported = true;
 let generalQueue = Promise.resolve();
+let labelCounter = 0;
 
 function announce(text) {
   if (els.live) els.live.textContent = text;
@@ -103,6 +114,57 @@ function setPreferencesStatus(text, state = "idle") {
 function setWatchdogStatus(text, state = "idle") {
   els.watchdogStatus.textContent = text;
   els.watchdogStatus.dataset.state = state;
+}
+
+function setLabelStatus(text, state = "idle") {
+  els.labelStatus.textContent = text;
+  els.labelStatus.dataset.state = state;
+}
+
+function makeLabelId() {
+  labelCounter += 1;
+  return `label-${Date.now().toString(36)}-${labelCounter}`;
+}
+
+function labelTypeLabel(type) {
+  return type === "prefix" ? "Prefix" : "ASN";
+}
+
+function renderNetworkLabels() {
+  els.networkLabelList.replaceChildren();
+  const labels = preferences.networkLabels ?? [];
+
+  if (labels.length === 0) {
+    const item = document.createElement("li");
+    item.className = "label-empty";
+    item.textContent = "No network labels yet.";
+    els.networkLabelList.append(item);
+    return;
+  }
+
+  for (const label of labels) {
+    const item = document.createElement("li");
+    item.className = "label-item";
+
+    const text = document.createElement("span");
+    text.className = "label-copy";
+    const name = document.createElement("strong");
+    name.textContent = label.name;
+    const detail = document.createElement("span");
+    detail.className = "muted";
+    detail.textContent = `${labelTypeLabel(label.type)} · ${label.value}`;
+    text.append(name, detail);
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "button danger label-remove";
+    remove.dataset.removeLabel = label.id;
+    remove.textContent = "Remove";
+    remove.setAttribute("aria-label", `Remove label ${label.name}`);
+
+    item.append(text, remove);
+    els.networkLabelList.append(item);
+  }
 }
 
 function setHistoryStatus(text, state = "idle") {
@@ -178,6 +240,7 @@ function renderPreferences(next) {
   els.copyFormat.value = preferences.copy.format;
   els.intelligenceProvider.value = preferences.intelligenceProvider;
   els.dnsProvider.value = preferences.dnsProvider;
+  renderNetworkLabels();
   els.watchdogEnabled.checked = preferences.watchdog.enabled;
   els.watchdogCountry.value = preferences.watchdog.expectedCountry;
   els.watchdogAsn.value = preferences.watchdog.expectedAsn;
@@ -207,12 +270,74 @@ function formPreferences() {
     },
     intelligenceProvider: els.intelligenceProvider.value,
     dnsProvider: els.dnsProvider.value,
+    networkLabels: preferences.networkLabels,
     watchdog: {
       enabled: els.watchdogEnabled.checked,
       expectedCountry: els.watchdogCountry.value,
       expectedAsn: els.watchdogAsn.value
     }
   };
+}
+
+function addNetworkLabel() {
+  const name = els.labelName.value.trim();
+  const type = els.labelType.value;
+  const value = els.labelValue.value.trim();
+
+  if (name === "") {
+    setLabelStatus("Enter a label name such as Home, Office or VPN.", "error");
+    els.labelName.focus();
+    return;
+  }
+  if (value === "") {
+    setLabelStatus(type === "asn" ? "Enter an ASN such as AS64500." : "Enter a CIDR such as 203.0.113.0/24.", "error");
+    els.labelValue.focus();
+    return;
+  }
+  if (preferences.networkLabels.length >= MAX_NETWORK_LABELS) {
+    setLabelStatus(`At most ${MAX_NETWORK_LABELS} network labels can be stored.`, "error");
+    return;
+  }
+
+  const label = normalizeNetworkLabel({ id: makeLabelId(), name, type, value });
+  if (!label) {
+    setLabelStatus(
+      type === "asn"
+        ? "ASN must be a positive number, for example AS64500 or 64500."
+        : "Enter a valid IPv4 or IPv6 CIDR, for example 203.0.113.0/24 or 2001:db8::/32.",
+      "error"
+    );
+    els.labelValue.focus();
+    return;
+  }
+
+  if (preferences.networkLabels.some((item) => item.type === label.type && item.value === label.value)) {
+    setLabelStatus("A label already matches that ASN or prefix.", "warning");
+    return;
+  }
+
+  preferences = normalizePreferences({
+    ...preferences,
+    networkLabels: [...preferences.networkLabels, label]
+  });
+  renderNetworkLabels();
+  els.labelName.value = "";
+  els.labelValue.value = "";
+  els.labelName.focus();
+  setLabelStatus(`Added ${label.name}.`, "ok");
+  void queueGeneralSave();
+}
+
+function removeNetworkLabel(id) {
+  const label = preferences.networkLabels.find((item) => item.id === id);
+  if (!label) return;
+  preferences = normalizePreferences({
+    ...preferences,
+    networkLabels: preferences.networkLabels.filter((item) => item.id !== id)
+  });
+  renderNetworkLabels();
+  setLabelStatus(`Removed ${label.name}.`, "ok");
+  void queueGeneralSave();
 }
 
 function queueGeneralSave() {
@@ -231,6 +356,7 @@ function queueGeneralSave() {
         return;
       }
       preferences = result.preferences;
+      renderNetworkLabels();
       renderWatchdogStatus();
       applyStoredAppearance(preferences);
       mirrorAppearance(preferences);
@@ -464,7 +590,7 @@ async function clearAllData() {
   const confirmed = await showConfirm({
     title: "Clear all local extension data?",
     message:
-      "This removes history, cached addresses, intelligence, dashboard summaries, the privacy baseline, the watchdog notification state and all settings. It cannot be undone.",
+      "This removes history, network labels, cached addresses, intelligence, dashboard summaries, the privacy baseline, the watchdog notification state and all settings. It cannot be undone.",
     confirmLabel: "Clear all data",
     danger: true
   });
@@ -509,7 +635,7 @@ async function resetAllSettings() {
   const confirmed = await showConfirm({
     title: "Reset all settings?",
     message:
-      "Theme, display, copy, provider, watchdog, monitoring, notification and retention settings return to defaults. IP history and the privacy baseline are preserved.",
+      "Theme, display, copy, provider, network labels, watchdog, monitoring, notification and retention settings return to defaults. IP history and the privacy baseline are preserved.",
     confirmLabel: "Reset settings",
     danger: true
   });
@@ -570,6 +696,18 @@ function commitWatchdogAsn() {
   els.watchdogAsn.value = normalized ?? "";
   void queueGeneralSave();
 }
+
+els.addLabel.addEventListener("click", addNetworkLabel);
+els.labelType.addEventListener("change", () => {
+  const prefix = els.labelType.value === "prefix";
+  els.labelValue.placeholder = prefix ? "203.0.113.0/24" : "AS64500";
+  els.labelValue.focus();
+});
+els.networkLabelList.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-remove-label]");
+  if (!button) return;
+  removeNetworkLabel(button.dataset.removeLabel);
+});
 
 els.watchdogEnabled.addEventListener("change", async () => {
   const granted = await requestWatchdogPermissionIfNeeded();

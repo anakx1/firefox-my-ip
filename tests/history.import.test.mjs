@@ -62,6 +62,30 @@ test("malformed, empty, wrong-schema and wrong-shape imports are rejected", () =
   );
 });
 
+test("JSON imports normalize and return network labels", () => {
+  const text = JSON.stringify({
+    schemaVersion: 1,
+    exportedAt: new Date(START).toISOString(),
+    selection: "complete",
+    count: 1,
+    labels: [
+      { id: "home", name: "Home", type: "asn", value: "64500" },
+      { id: "office", name: "Office", type: "prefix", value: "203.0.113.77/24" },
+      { id: "bad", name: "", type: "asn", value: "AS1" }
+    ],
+    records: [makeRecord()]
+  });
+  const parsed = parseHistoryImport(text, { now: () => START });
+
+  assert.equal(parsed.ok, true);
+  assert.deepEqual(parsed.labels, [
+    { id: "home", name: "Home", type: "asn", value: "AS64500" },
+    { id: "office", name: "Office", type: "prefix", value: "203.0.113.0/24" }
+  ]);
+  assert.equal(parsed.labelCount, 2);
+  assert.equal(parsed.labelsSkipped, 1);
+});
+
 test("individual invalid and duplicate records are skipped", () => {
   const parsed = parseHistoryImport(
     exportText([

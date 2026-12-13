@@ -45,9 +45,9 @@ endpoint checks.
   the full address, location, provider and ASN detail page.
 - **Settings** controls system/light/dark theme, compact/expanded density,
   automatic refresh interval, preferred address order, copy behavior, visible
-  dashboard sections, intelligence and DNS providers, the expected country/ASN
-  watchdog, monitoring, notifications, retention and local data management.
-  General preferences save automatically.
+  dashboard sections, intelligence and DNS providers, network labels, the
+  expected country/ASN watchdog, monitoring, notifications, retention and local
+  data management. General preferences save automatically.
 - **Diagnostics** opens a dedicated page with internet, IPv4 and IPv6 checks,
   endpoint availability, five-sample HTTP latency, and optional download/upload
   speed tests. Every measurement uses actual bytes and elapsed time; failures
@@ -58,12 +58,20 @@ endpoint checks.
   check reports Passed, Warning, Failed, Not tested, or Inconclusive. No
   aggregate security score is calculated.
 - **History** opens a local timeline of real observations: current and previous
-  IP addresses, ISP/ASN, timestamps, change status and details. It supports
-  search, filters, selected/full CSV and JSON export, validated JSON import,
-  selected-record deletion, and clearing all history. Imports merge into the
-  existing local history, skip invalid records and existing IDs, and never
-  replace the current history. Monitoring, notification and retention controls
-  live on the Settings page so all preferences are in one place.
+  IP addresses, ISP/ASN, timestamps, change status, labels and details. It also
+  shows a DOM/SVG timeline, changes per week and the first-to-last observed time
+  for each address. Search, filters, selected/full CSV and JSON export, validated
+  JSON import, selected-record deletion, and clearing all history are available.
+  Imports merge into the existing local history and labels, skip invalid records
+  and existing IDs, and never replace the current history. Monitoring,
+  notification and retention controls live on the Settings page so all
+  preferences are in one place. Observed time is not continuous uptime: checks
+  can be missing between records, and gaps are not measured.
+- **Network labels** are local rules for Home, Office, VPN or any other name.
+  Each label matches one ASN or one IPv4/IPv6 CIDR. The popup shows matching
+  labels, the history table and timeline show them per record, and JSON history
+  exports include the label definitions for restore. Label rules are never sent
+  to a provider.
 - **Tools** opens a searchable page with eight independent utilities: arbitrary
   IP lookup, IPv4 subnet calculator, IPv4 CIDR calculator and breakdown, IP
   validator/classifier, DNS-over-HTTPS lookup, reverse DNS/PTR, WHOIS/RDAP, and an
@@ -124,11 +132,12 @@ diagnostics, privacy checks or network tools.
 - The primary request asks IPWhois only for the fields shown in the dashboard.
 - Results are stored locally in `browser.storage.local` and are not uploaded by
   the extension.
-- IP history is local-only. It stores addresses, ISP/ASN, timestamps and change
-  metadata in `storage.local`; it does not record browsing activity and is never
-  sent anywhere. History exports are generated in the page and downloaded only
-  when the user requests them. JSON imports are parsed and validated locally;
-  no imported record is uploaded or used to contact a provider.
+- IP history is local-only. It stores addresses, ISP/ASN, timestamps, change
+  metadata and any matching network labels in `storage.local`; it does not record
+  browsing activity and is never sent anywhere. History exports are generated in
+  the page and downloaded only when the user requests them. JSON imports are
+  parsed and validated locally; no imported record or label is uploaded or used
+  to contact a provider.
 - Notifications use Firefox's local notification API and contain only the
   address/ISP change details shown in the history page, or the expected-network
   mismatch values when that check is enabled. Notification permission is
@@ -198,11 +207,14 @@ modules/
     schema.js                 strict history/settings/record validation
     store.js                  serialized local storage, pruning and deletion
     recorder.js               duplicate prevention and record construction
+    insights.js               weekly changes, observed spans and timeline data
     monitoring.js             alarm reconciliation and lifecycle
     notifications.js          event selection, cooldown and notification service
     export.js                 CSV/JSON serialization
     import.js                 bounded JSON backup validation and normalization
     format.js                 history labels, filters and time formatting
+  labels/
+    schema.js                 ASN/CIDR label validation, matching and merging
   network-tools/
     constants.js              tool limits, provider metadata and error codes
     ip-math.js                IPv4/IPv6 numeric helpers, masks and PTR names
@@ -598,6 +610,10 @@ General preference record:
   copy: { showButtons: true, format: "value" | "labeled" | "json" },
   intelligenceProvider: "auto" | "ipwhois" | "ipquery",
   dnsProvider: "cloudflare" | "google",
+  networkLabels: [
+    { id: "label-home", name: "Home", type: "asn", value: "AS64500" },
+    { id: "label-office", name: "Office", type: "prefix", value: "203.0.113.0/24" }
+  ],
   watchdog: {
     enabled: false,
     expectedCountry: "" | "US",
@@ -644,6 +660,12 @@ History:
 - JSON imports are limited to 5,000,000 characters and 2,000 records, are
   validated record by record, merge rather than replace, skip IDs already in
   history, and are pruned by the same retention settings;
+- history JSON exports include normalized network labels; imports merge labels
+  without replacing existing label definitions;
+- observed time per address is the first-to-last span in recorded checks, not
+  continuous uptime; gaps between checks are not measured or filled;
+- changes per week count non-initial history records in the last eight weeks;
+  only checks that actually ran are counted;
 - storage failures are reported to the page and never prevent an IP result from
   being displayed.
 

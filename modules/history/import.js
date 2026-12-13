@@ -2,6 +2,7 @@
 
 import { HISTORY_SCHEMA_VERSION, RETENTION_LIMITS } from "./constants.js";
 import { normalizeHistoryRecord } from "./schema.js";
+import { normalizeNetworkLabels } from "../labels/schema.js";
 
 export const MAX_IMPORT_CHARS = 5_000_000;
 export const MAX_IMPORT_RECORDS = RETENTION_LIMITS.maxRecords;
@@ -55,6 +56,9 @@ export function parseHistoryImport(text, { now = Date.now } = {}) {
     );
   }
 
+  const labels = normalizeNetworkLabels(parsed.labels);
+  const rawLabelCount = Array.isArray(parsed.labels) ? parsed.labels.length : 0;
+
   const records = [];
   const ids = new Set();
   let duplicates = 0;
@@ -90,6 +94,9 @@ export function parseHistoryImport(text, { now = Date.now } = {}) {
     selection: parsed.selection === "selected" ? "selected" : "complete",
     exportedAt: typeof parsed.exportedAt === "string" ? parsed.exportedAt.slice(0, 100) : null,
     records,
+    labels,
+    labelCount: labels.length,
+    labelsSkipped: Math.max(0, rawLabelCount - labels.length),
     total: parsed.records.length,
     skipped: invalid + duplicates,
     invalid,

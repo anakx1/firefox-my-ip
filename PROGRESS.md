@@ -67,7 +67,14 @@ Status: complete.
 
 ## Phase 6: Labels and history insights
 
-Status: pending.
+Status: complete.
+
+- Added local network labels to general preferences. Each label has a name and one ASN or IPv4/IPv6 CIDR matcher; values are normalized (`AS64500`, network-aligned CIDR) and limited to 50 labels.
+- Settings now manages labels with add/remove controls and validation. Matching rules are evaluated in the popup and per history record; the history table, current-IP card and timeline show the labels.
+- History JSON exports include the normalized label definitions and label count. JSON import validates and merges labels without replacing existing IDs; old exports without labels remain valid.
+- Added a pure history-insights module and a history page section with an SVG changes-per-week chart, per-address first-to-last observed spans, and a DOM timeline. The page states that gaps between checks are not measured and that observed time is not continuous uptime.
+- Search includes matched label names. Labels reset with general settings and are removed by Clear all local data.
+- Verification: 488 tests passed; `web-ext lint` reported 0 errors and 0 warnings.
 
 ## Phase 7: Quick actions and webhook
 
@@ -85,3 +92,4 @@ Nothing yet.
 - Phase 3: `npm test` 460/460 passed. `npx web-ext lint` 0 errors, 2 warnings.
 - Phase 4: `npm test` 460/460 passed. `npx web-ext lint` 0 errors, 0 warnings.
 - Phase 5: `npm test` 474/474 passed. `npx web-ext lint` 0 errors, 0 warnings.
+- Phase 6: `npm test` 488/488 passed. `npx web-ext lint` 0 errors, 0 warnings.

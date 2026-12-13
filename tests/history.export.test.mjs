@@ -75,6 +75,25 @@ test("an empty complete export is explicit and does not invent records", () => {
   const parsed = JSON.parse(toJson([], { selection: "complete", exportedAt: START }));
   assert.equal(parsed.count, 0);
   assert.deepEqual(parsed.records, []);
+  assert.deepEqual(parsed.labels, []);
+  assert.equal(parsed.labelCount, 0);
+});
+
+test("JSON exports include network labels but never webhook configuration", () => {
+  const labels = [{ id: "home", name: "Home", type: "asn", value: "AS64500" }];
+  const parsed = JSON.parse(
+    toJson([record()], {
+      selection: "complete",
+      exportedAt: START,
+      labels,
+      webhook: { url: "https://secret.example/hook?token=abc", token: "abc" }
+    })
+  );
+
+  assert.deepEqual(parsed.labels, labels);
+  assert.equal(parsed.labelCount, 1);
+  assert.equal(JSON.stringify(parsed).includes("secret.example"), false);
+  assert.equal(JSON.stringify(parsed).includes("token"), false);
 });
 
 test("export filenames are stable and timestamped", () => {

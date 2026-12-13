@@ -35,11 +35,55 @@
           <div><dt>IPv6</dt><dd id="current-ipv6">Not available</dd></div>
           <div><dt>ISP</dt><dd id="current-isp">Not available</dd></div>
           <div><dt>ASN</dt><dd id="current-asn">Not available</dd></div>
+          <div><dt>Network label</dt><dd id="current-labels">Not labeled</dd></div>
           <div><dt>Recorded</dt><dd id="current-time">Not available</dd></div>
         </dl>
         <div class="previous">
           <h3>Previous IPs</h3>
           <ul id="previous-ips" class="plain-list"><li class="empty">No previous addresses.</li></ul>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="insights-title">
+        <div class="section-head">
+          <div>
+            <h2 id="insights-title">Observed timeline</h2>
+            <p class="muted">
+              Changes per week, first-to-last time observed for each address, and the recorded
+              sequence of checks.
+            </p>
+          </div>
+          <span id="insights-summary" class="status" data-state="idle">No observations</span>
+        </div>
+        <div class="insights-grid">
+          <div class="insight-block">
+            <h3>Changes per week</h3>
+            <div
+              id="weekly-changes"
+              class="weekly-chart"
+              role="img"
+              aria-label="Weekly changes chart"
+            ></div>
+            <p id="weekly-note" class="hint">
+              The last eight weeks. Only recorded checks are counted.
+            </p>
+          </div>
+          <div class="insight-block">
+            <h3>Observed time per IP</h3>
+            <ul id="observed-ips" class="plain-list">
+              <li class="empty">No addresses observed.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="timeline-block">
+          <h3>Timeline</h3>
+          <ol id="history-timeline" class="timeline">
+            <li class="empty">No observations yet.</li>
+          </ol>
+          <p class="hint">
+            The timeline shows checks that actually ran. Time between checks is not measured or
+            assumed, so do not read the gaps as continuous observation.
+          </p>
         </div>
       </section>
 
@@ -113,6 +157,7 @@
                 <th scope="col">IPv6</th>
                 <th scope="col">ISP</th>
                 <th scope="col">ASN</th>
+                <th scope="col">Labels</th>
                 <th scope="col">Change</th>
                 <th scope="col">Details</th>
               </tr>
@@ -132,6 +177,8 @@
           <li>Monitoring is best-effort. Firefox may suspend or stop the background page while the browser is closed.</li>
           <li>Notifications are optional and can be disabled at any time. No security score is calculated.</li>
           <li>JSON imports are validated locally. Invalid records and IDs that already exist are skipped; imports never replace existing history.</li>
+          <li>Network labels match by ASN or IPv4/IPv6 CIDR. They are local rules and are included in JSON exports; imported labels merge without replacing existing labels.</li>
+          <li>Observed time is the first-to-last span for an address in recorded checks. Checks can be missing between records, so this is not continuous uptime and gaps are not measured.</li>
         </ul>
         <p id="updated" class="muted">Not loaded.</p>
       </section>
