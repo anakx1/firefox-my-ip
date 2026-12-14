@@ -757,7 +757,7 @@ Requires Node 20+ (tested on Node 24) and Firefox 140+ (Firefox for Android 142+
 ```sh
 npm test        # node:test suite (unit + integration, no dependencies)
 npm run lint    # web-ext lint (npx web-ext)
-npm run build   # dist/my-ip-1.8.0.xpi
+npm run build   # dist/my-ip-1.8.1.xpi
 npm run icons   # regenerate icons (only if the generator changes)
 ```
 

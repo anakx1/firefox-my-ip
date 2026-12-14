@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "My IP",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "description": "Shows your public IP address, network intelligence, diagnostics, privacy checks, local IP history with JSON backup/restore, network tools, and a customizable dashboard with settings.",
   "browser_specific_settings": {
     "gecko": {

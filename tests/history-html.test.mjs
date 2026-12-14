@@ -73,7 +73,7 @@ test("the build and manifest include the history page and shared UI", () => {
   assert.match(build, /const ENTRIES = \[[^\]]*"history"/);
   assert.match(build, /const ENTRIES = \[[^\]]*"ui"/);
   assert.match(build, /const ENTRIES = \[[^\]]*"settings"/);
-  assert.equal(manifest.version, "1.8.0");
+  assert.equal(manifest.version, "1.8.1");
   assert.ok(manifest.permissions.includes("alarms"));
   assert.ok(manifest.optional_permissions.includes("notifications"));
 });

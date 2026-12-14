@@ -251,7 +251,7 @@ test("shared design tokens and components support themes, density, focus and mob
 });
 
 test("packaging and the manifest version are current", () => {
-  assert.equal(manifest.version, "1.8.0");
+  assert.equal(manifest.version, "1.8.1");
   for (const entry of ["ui", "dashboard", "settings", "history", "network-tools"]) {
     assert.match(build, new RegExp(`"${entry}"`), entry);
   }

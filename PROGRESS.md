@@ -105,3 +105,10 @@ Status: complete, with webhook delivery intentionally inoperable pending approva
 - Phase 5: `npm test` 474/474 passed. `npx web-ext lint` 0 errors, 0 warnings.
 - Phase 6: `npm test` 488/488 passed. `npx web-ext lint` 0 errors, 0 warnings.
 - Phase 7: `npm test` 505/505 passed. `npx web-ext lint` 0 errors, 0 warnings.
+
+## Release packaging
+
+- Version 1.8.1 packages the completed Phase 0–7 work. Tests remain 505/505 and `web-ext lint` remains 0 errors/0 warnings.
+- Package: `dist/my-ip-1.8.1.xpi`, 116 runtime files, 232,474 bytes, SHA-256 `ff5d953fb3b64e2544f02ec9aa2ca7130ab9e507c075165964949b3b20aabce9`.
+- Published as tag/release `v1.8.1`: https://github.com/anakx1/firefox-my-ip/releases/tag/v1.8.1
+- The original `v1.8.0` tag remains unchanged. Its release asset was previously refreshed, but `v1.8.1` is the current package.

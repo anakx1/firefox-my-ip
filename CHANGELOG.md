@@ -4,6 +4,54 @@ All notable changes to the My IP Firefox extension are recorded here. Versions
 follow a simple local release sequence; the extension is not published to AMO by
 this repository.
 
+## 1.8.1 — 2026-12-14
+
+### Added
+
+- Expected-network watchdog with country/ASN validation, popup warning, toolbar
+  badge and deduplicated notifications.
+- Local ASN/CIDR network labels shown in the popup, history table and timeline,
+  with label definitions included in JSON backup and restore.
+- History insights: changes-per-week SVG chart, first-to-last observed span per
+  address, DOM timeline and explicit disclosure that gaps between checks are not
+  measured.
+- Context-menu **Look up in My IP** action for links and selected text. Network
+  Tools opens with the value prefilled but no request starts until the user runs
+  the tool.
+- `Alt+Shift+C` command to copy the preferred current IP. Context menus and
+  commands are skipped on Firefox Android.
+- Optional HTTPS change webhook with payload preview, one-host optional
+  permission request, bounded retries and a test button. Delivery remains gated
+  off pending data-collection permission approval.
+
+### Changed
+
+- Firefox minimums raised to 140 desktop and 142 Android.
+- Failed address families stay unknown; removals require two confirmations.
+- Forced refresh waits for an in-flight request, then performs one fresh forced
+  lookup.
+- Scheduled monitoring refreshes the address while reusing the IP-keyed
+  intelligence cache. The cache retains at most 20 addresses with LRU migration.
+- Download diagnostics use four parallel streams, an 8-second target and a hard
+  40 MB cap.
+- Required permissions now include `contextMenus` and `clipboardWrite`; optional
+  host permissions are declared under `optional_host_permissions`.
+- History JSON import/restore remains merge-only, bounded and validated.
+
+### Security and privacy
+
+- Webhook delivery is disabled by `WEBHOOK_SENDING_APPROVED` until the proposed
+  data-collection permission change is approved.
+- Webhook payloads, previews, exports and return values never include the
+  endpoint URL or bearer token. Delivery logs contain only a generic error.
+- No runtime dependencies, framework code, `innerHTML` or `eval` were added.
+
+### Verification
+
+- `npm test`: 505 passed, 0 failed.
+- `web-ext lint`: 0 errors, 0 notices, 0 warnings.
+- Package: `dist/my-ip-1.8.1.xpi`, 116 runtime files.
+
 ## 1.8.0 — 2026-12-09
 
 ### Added
