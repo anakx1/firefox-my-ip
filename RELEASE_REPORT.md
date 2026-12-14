@@ -1,5 +1,14 @@
 # Release Report
 
+> **Updated 2026-12-14:** The existing GitHub `v1.8.0` release asset was replaced
+> with a package built from `main` at commit `171388c`. Current verification is
+> **505/505 tests passed**, `web-ext lint` **0 errors / 0 warnings**, **116
+> runtime files**, **232,474 bytes**, SHA-256
+> `05dd51b4e1773cf6f08e1527290d680ef2544c039d5da8d440bdfedbc2fe9509`.
+> The release now includes Phases 0–7. The webhook remains disabled pending
+> data-collection approval. The original 2026-12-09 report below is retained as
+> the historical release audit; the published `v1.8.0` tag itself was not moved.
+
 PROJECT: My IP — Firefox MV3 extension (`my-ip@local.example`)
 
 VERSION: 1.8.0
